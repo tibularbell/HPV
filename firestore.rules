@@ -209,7 +209,9 @@ service cloud.firestore {
         isAdmin() ||
         (isVerifiedUser() && request.auth.uid == staffUid)
       );
-      allow list: if isAdmin() && resource.data.uid is string;
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.uid == request.auth.uid
+      );
       allow create: if isValidId(staffUid) &&
         isAdmin() &&
         isValidStaffMember(incoming(), staffUid) &&
