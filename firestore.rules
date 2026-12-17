@@ -1,0 +1,226 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'tibularbell@gmail.com' ||
+        exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+      );
+    }
+
+    function isValidScreening(data) {
+      return data.keys().hasAll([
+        'collectionMethod', 'collectionDate', 'authenCode', 'authenDate',
+        'clinicName', 'hn', 'staffStatus', 'nationalId', 'fullName',
+        'previousNameHistory', 'phone', 'address', 'neverPregnant',
+        'gravida', 'para', 'abortus', 'living', 'highRiskAge15To29',
+        'lastChildAge', 'lmpDate', 'hormonalContraception', 'birthDate',
+        'age', 'priorScreeningStatus', 'priorScreeningDate',
+        'priorScreeningDetails', 'patientSignatureStrokes',
+        'staffSignatureStrokes', 'patientSignedName', 'staffSignedName',
+        'submittedByUid', 'createdAt', 'updatedAt'
+      ]) && data.keys().hasOnly([
+        'collectionMethod', 'collectionDate', 'authenCode', 'authenDate',
+        'clinicName', 'hn', 'staffStatus', 'nationalId', 'fullName',
+        'previousNameHistory', 'phone', 'address', 'neverPregnant',
+        'gravida', 'para', 'abortus', 'living', 'highRiskAge15To29',
+        'lastChildAge', 'lmpDate', 'hormonalContraception', 'birthDate',
+        'age', 'priorScreeningStatus', 'priorScreeningDate',
+        'priorScreeningDetails', 'patientSignatureStrokes',
+        'staffSignatureStrokes', 'patientSignedName', 'staffSignedName',
+        'labResultStatus', 'hpvGenotype', 'labResultDate', 'labResultNote',
+        'submittedByUid', 'createdAt', 'updatedAt'
+      ]) &&
+      data.collectionMethod in ['staff', 'self'] &&
+      data.collectionDate is string && data.collectionDate.size() <= 20 && data.collectionDate.matches('^(\\d{4}-\\d{2}-\\d{2})?$') &&
+      data.authenCode is string && data.authenCode.size() <= 60 &&
+      data.authenDate is string && data.authenDate.size() <= 20 && data.authenDate.matches('^(\\d{4}-\\d{2}-\\d{2})?$') &&
+      data.clinicName is string && data.clinicName.size() <= 150 &&
+      data.hn is string && data.hn.size() <= 40 &&
+      data.staffStatus in ['pending', 'authen_completed', 'sent_to_lab'] &&
+      data.nationalId is string && data.nationalId.size() == 13 && data.nationalId.matches('^[0-9]{13}$') &&
+      data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 150 &&
+      data.previousNameHistory is string && data.previousNameHistory.size() <= 150 &&
+      data.phone is string && data.phone.size() >= 9 && data.phone.size() <= 30 &&
+      data.address is string && data.address.size() >= 1 && data.address.size() <= 500 &&
+      data.neverPregnant is bool &&
+      data.gravida is int && data.gravida >= 0 && data.gravida <= 30 &&
+      data.para is int && data.para >= 0 && data.para <= 30 &&
+      data.abortus is int && data.abortus >= 0 && data.abortus <= 30 &&
+      data.living is int && data.living >= 0 && data.living <= 30 &&
+      data.highRiskAge15To29 is bool &&
+      data.lastChildAge is string && data.lastChildAge.size() <= 60 &&
+      data.lmpDate is string && data.lmpDate.size() <= 60 &&
+      data.hormonalContraception is string && data.hormonalContraception.size() <= 120 &&
+      data.birthDate is string && data.birthDate.size() == 10 && data.birthDate.matches('^\\d{4}-\\d{2}-\\d{2}$') &&
+      data.age is int && data.age >= 0 && data.age <= 120 &&
+      data.priorScreeningStatus in ['none', 'hpv_dna', 'pap_smear'] &&
+      data.priorScreeningDate is string && data.priorScreeningDate.size() <= 60 &&
+      data.priorScreeningDetails is string && data.priorScreeningDetails.size() <= 200 &&
+      data.patientSignatureStrokes is string && data.patientSignatureStrokes.size() <= 8000 &&
+      data.staffSignatureStrokes is string && data.staffSignatureStrokes.size() <= 8000 &&
+      data.patientSignedName is string && data.patientSignedName.size() <= 150 &&
+      data.staffSignedName is string && data.staffSignedName.size() <= 150 &&
+      (!('labResultStatus' in data) || data.labResultStatus in ['pending', 'negative', 'positive', 'unsatisfactory']) &&
+      (!('hpvGenotype' in data) || (data.hpvGenotype is string && data.hpvGenotype.size() <= 100)) &&
+      (!('labResultDate' in data) || (data.labResultDate is string && data.labResultDate.size() <= 20 && data.labResultDate.matches('^(\\d{4}-\\d{2}-\\d{2})?$'))) &&
+      (!('labResultNote' in data) || (data.labResultNote is string && data.labResultNote.size() <= 300)) &&
+      data.submittedByUid is string && data.submittedByUid.size() <= 128 &&
+      data.createdAt is timestamp &&
+      data.updatedAt is timestamp;
+    }
+
+    function isValidClinicSettings(data) {
+      return data.keys().hasAll([
+        'clinicName', 'qrVideoTitle', 'qrVideoUrl',
+        'qrGuideTitle', 'qrGuideUrl', 'updatedAt', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'clinicName', 'qrVideoTitle', 'qrVideoUrl',
+        'qrGuideTitle', 'qrGuideUrl', 'updatedAt', 'updatedBy'
+      ]) &&
+      data.clinicName is string && data.clinicName.size() <= 150 &&
+      data.qrVideoTitle is string && data.qrVideoTitle.size() <= 120 &&
+      data.qrVideoUrl is string && data.qrVideoUrl.size() <= 500 &&
+      data.qrGuideTitle is string && data.qrGuideTitle.size() <= 120 &&
+      data.qrGuideUrl is string && data.qrGuideUrl.size() <= 500 &&
+      data.updatedAt is timestamp &&
+      data.updatedBy is string && data.updatedBy.size() <= 150;
+    }
+
+    function isValidStaffMember(data, staffUid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+      data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt']) &&
+      data.uid is string && data.uid == staffUid && isValidId(data.uid) &&
+      data.email is string && data.email.size() >= 3 && data.email.size() <= 150 &&
+      data.displayName is string && data.displayName.size() <= 150 &&
+      data.role in ['staff', 'admin'] &&
+      data.createdAt is timestamp;
+    }
+
+    match /screenings/{screeningId} {
+      allow get: if isValidId(screeningId) && (
+        isAdmin() ||
+        (isVerifiedUser() && existing().submittedByUid == request.auth.uid)
+      );
+
+      allow list: if isAdmin() || (
+        isVerifiedUser() && resource.data.submittedByUid == request.auth.uid
+      );
+
+      allow create: if isValidId(screeningId) &&
+        isValidScreening(incoming()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (
+            isVerifiedUser() &&
+            incoming().submittedByUid == request.auth.uid &&
+            incoming().staffStatus == 'pending' &&
+            (!('labResultStatus' in incoming()) || incoming().labResultStatus == 'pending') &&
+            (!('hpvGenotype' in incoming()) || incoming().hpvGenotype == '') &&
+            (!('labResultDate' in incoming()) || incoming().labResultDate == '') &&
+            (!('labResultNote' in incoming()) || incoming().labResultNote == '')
+          ) ||
+          (
+            request.auth == null &&
+            incoming().submittedByUid == '' &&
+            incoming().staffStatus == 'pending' &&
+            incoming().collectionDate == '' &&
+            incoming().authenCode == '' &&
+            incoming().authenDate == '' &&
+            incoming().staffSignatureStrokes == '' &&
+            incoming().staffSignedName == '' &&
+            (!('labResultStatus' in incoming()) || incoming().labResultStatus == 'pending') &&
+            (!('hpvGenotype' in incoming()) || incoming().hpvGenotype == '') &&
+            (!('labResultDate' in incoming()) || incoming().labResultDate == '') &&
+            (!('labResultNote' in incoming()) || incoming().labResultNote == '')
+          )
+        );
+
+      allow update: if isValidId(screeningId) &&
+        isVerifiedUser() &&
+        isValidScreening(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().submittedByUid == existing().submittedByUid && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'collectionMethod', 'collectionDate', 'authenCode', 'authenDate',
+            'clinicName', 'hn', 'staffStatus', 'nationalId', 'fullName',
+            'previousNameHistory', 'phone', 'address', 'neverPregnant',
+            'gravida', 'para', 'abortus', 'living', 'highRiskAge15To29',
+            'lastChildAge', 'lmpDate', 'hormonalContraception', 'birthDate',
+            'age', 'priorScreeningStatus', 'priorScreeningDate',
+            'priorScreeningDetails', 'patientSignatureStrokes',
+            'staffSignatureStrokes', 'patientSignedName', 'staffSignedName',
+            'labResultStatus', 'hpvGenotype', 'labResultDate', 'labResultNote',
+            'updatedAt'
+          ])) ||
+          (existing().submittedByUid == request.auth.uid &&
+            existing().staffStatus != 'sent_to_lab' &&
+            incoming().staffStatus == existing().staffStatus &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'phone', 'address', 'previousNameHistory', 'lmpDate',
+              'hormonalContraception', 'priorScreeningStatus',
+              'priorScreeningDate', 'priorScreeningDetails',
+              'patientSignatureStrokes', 'patientSignedName', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if isValidId(screeningId) && isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'clinic';
+      allow list: if false;
+      allow create, update: if settingId == 'clinic' &&
+        isAdmin() &&
+        isValidClinicSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.token.email;
+      allow delete: if false;
+    }
+
+    match /staff/{staffUid} {
+      allow get: if isValidId(staffUid) && (
+        isAdmin() ||
+        (isVerifiedUser() && request.auth.uid == staffUid)
+      );
+      allow list: if isAdmin() && resource.data.uid is string;
+      allow create: if isValidId(staffUid) &&
+        isAdmin() &&
+        isValidStaffMember(incoming(), staffUid) &&
+        incoming().createdAt == request.time;
+      allow update: if isValidId(staffUid) &&
+        isAdmin() &&
+        isValidStaffMember(incoming(), staffUid) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().uid == existing().uid &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role']);
+      allow delete: if isValidId(staffUid) && isAdmin();
+    }
+  }
+}

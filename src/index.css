@@ -1,0 +1,99 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-sans: 'IBM Plex Sans Thai', 'Plus Jakarta Sans', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+    --font-print: 'Sarabun', 'IBM Plex Sans Thai', sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #f8fafc;
+    color: #0f172a;
+  }
+}
+
+.font-mono-tabular {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Print Layout for Official A4 Form (V.160923) & Analytics Report */
+.print-only-sheet,
+.print-only-block {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm 12mm;
+  }
+
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: var(--font-print) !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-block {
+    display: block !important;
+  }
+
+  .print-avoid-break {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .print-only-sheet {
+    display: block !important;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+    font-size: 11.5pt;
+    line-height: 1.42;
+  }
+
+  .print-a5-sheet {
+    page: a5sheet;
+  }
+
+  .print-label-50x25 {
+    page: label50x25;
+  }
+
+  .print-label-50x30 {
+    page: label50x30;
+  }
+}
+
+@page a5sheet {
+  size: A5 portrait;
+  margin: 8mm;
+}
+
+@page label50x25 {
+  size: 50mm 25mm;
+  margin: 1.2mm;
+}
+
+@page label50x30 {
+  size: 50mm 30mm;
+  margin: 1.2mm;
+}
+
+

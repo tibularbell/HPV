@@ -1,0 +1,807 @@
+import type { User } from 'firebase/auth';
+import {
+  AlertTriangle,
+  Calendar,
+  CheckCircle2,
+  Clock,
+  CreditCard,
+  Download,
+  FilePlus2,
+  FileSpreadsheet,
+  FlaskConical,
+  Lock,
+  MessageSquare,
+  Pencil,
+  Printer,
+  RefreshCw,
+  Search,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { useMemo, useState } from 'react';
+import type {
+  ClinicSettings,
+  LabResultStatus,
+  ScreeningRecord,
+  StaffStatus,
+} from '../types/screening';
+import { exportScreeningsToCsv, exportScreeningsToExcel } from '../utils/csvExport';
+import { exportBackupToJson } from '../utils/jsonBackup';
+import {
+  formatThaiDate,
+  formatThaiNationalId,
+  getDaysSinceIsoDate,
+} from '../utils/thaiValidation';
+import { LabResultModal } from './LabResultModal';
+import { SmsReminderModal, type SmsReminderTarget } from './SmsReminderModal';
+
+interface StaffRegistryProps {
+  currentUser: User | null;
+  isAdmin: boolean;
+  clinicSettings: ClinicSettings;
+  records: ScreeningRecord[];
+  isLoading: boolean;
+  onRefresh: () => void;
+  onEditRecord: (record: ScreeningRecord) => void;
+  onPrintRecord: (record: ScreeningRecord) => void;
+  onPrintAppointmentCard: (record: ScreeningRecord) => void;
+  onUpdateLabResult: (
+    recordId: string,
+    payload: {
+      labResultStatus: LabResultStatus;
+      hpvGenotype: string;
+      labResultDate: string;
+      labResultNote: string;
+      markSentToLab: boolean;
+    },
+  ) => Promise<void>;
+  onDeleteRecord: (id: string) => Promise<void>;
+  onGoToNewForm: () => void;
+  onSignIn: () => void;
+}
+
+type StatusFilter = 'all' | StaffStatus;
+type LabFilter = 'all' | LabResultStatus | 'overdue_14d';
+
+const OVERDUE_LAB_DAYS = 14;
+
+function toLocalIsoDate(ms: number): string {
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function getPendingLabDays(rec: ScreeningRecord): number {
+  if (rec.labResultStatus !== 'pending') return 0;
+  const baseDate = rec.collectionDate || toLocalIsoDate(rec.createdAtMs);
+  return getDaysSinceIsoDate(baseDate);
+}
+
+function StatusText({ status }: { status: StaffStatus }) {
+  if (status === 'sent_to_lab') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 whitespace-nowrap">
+        <FlaskConical className="w-3.5 h-3.5" />
+        <span>ส่งตรวจแล้ว</span>
+      </span>
+    );
+  }
+  if (status === 'authen_completed') {
+    return (
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-teal-700 whitespace-nowrap">
+        <CheckCircle2 className="w-3.5 h-3.5" />
+        <span>Authen แล้ว</span>
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-700 whitespace-nowrap">
+      <Clock className="w-3.5 h-3.5" />
+      <span>รอตรวจสอบ</span>
+    </span>
+  );
+}
+
+function LabResultCell({ rec, pendingDays }: { rec: ScreeningRecord; pendingDays: number }) {
+  if (rec.labResultStatus === 'positive') {
+    return (
+      <div className="space-y-0.5">
+        <div className="text-xs font-semibold text-rose-700 whitespace-nowrap">
+          Positive (พบเชื้อ)
+        </div>
+        <div className="text-[11px] font-medium text-rose-900 whitespace-nowrap">
+          {rec.hpvGenotype || 'ไม่ระบุสายพันธุ์'}
+        </div>
+      </div>
+    );
+  }
+  if (rec.labResultStatus === 'negative') {
+    return (
+      <div className="space-y-0.5">
+        <div className="text-xs font-semibold text-emerald-700 whitespace-nowrap">
+          Negative (ไม่พบเชื้อ)
+        </div>
+        {rec.labResultDate && (
+          <div className="text-[11px] text-slate-500 font-mono-tabular whitespace-nowrap">
+            {formatThaiDate(rec.labResultDate)}
+          </div>
+        )}
+      </div>
+    );
+  }
+  if (rec.labResultStatus === 'unsatisfactory') {
+    return (
+      <div className="text-xs font-semibold text-amber-700 whitespace-nowrap">
+        สิ่งส่งตรวจไม่เหมาะสม
+      </div>
+    );
+  }
+  if (pendingDays > OVERDUE_LAB_DAYS) {
+    return (
+      <div className="space-y-0.5">
+        <div className="inline-flex items-center gap-1 text-xs font-semibold text-amber-800 whitespace-nowrap">
+          <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+          <span>รอผลเกิน {OVERDUE_LAB_DAYS} วัน</span>
+        </div>
+        <div className="text-[11px] font-medium text-amber-700 tabular-nums whitespace-nowrap">
+          รอแล้ว {pendingDays} วัน
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-0.5">
+      <div className="text-xs text-slate-500 whitespace-nowrap">รอผลตรวจ</div>
+      {pendingDays > 0 && (
+        <div className="text-[11px] text-slate-400 tabular-nums whitespace-nowrap">
+          รอมาแล้ว {pendingDays} วัน
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function StaffRegistry({
+  currentUser,
+  isAdmin,
+  clinicSettings,
+  records,
+  isLoading,
+  onRefresh,
+  onEditRecord,
+  onPrintRecord,
+  onPrintAppointmentCard,
+  onUpdateLabResult,
+  onDeleteRecord,
+  onGoToNewForm,
+  onSignIn,
+}: StaffRegistryProps) {
+  const [searchTerm, setSearchTerm] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  const [labFilter, setLabFilter] = useState<LabFilter>('all');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [smsTarget, setSmsTarget] = useState<SmsReminderTarget | null>(null);
+  const [labTarget, setLabTarget] = useState<ScreeningRecord | null>(null);
+
+  const metrics = useMemo(() => {
+    const total = records.length;
+    const pending = records.filter((r) => r.staffStatus === 'pending').length;
+    const completed = records.filter((r) => r.staffStatus !== 'pending').length;
+    const selfCount = records.filter((r) => r.collectionMethod === 'self').length;
+    const labPending = records.filter((r) => r.labResultStatus === 'pending').length;
+    const labNegative = records.filter((r) => r.labResultStatus === 'negative').length;
+    const labPositive = records.filter((r) => r.labResultStatus === 'positive').length;
+    const labUnsatisfactory = records.filter((r) => r.labResultStatus === 'unsatisfactory').length;
+    const overdueRecords = records.filter((r) => getPendingLabDays(r) > OVERDUE_LAB_DAYS);
+    return {
+      total,
+      pending,
+      completed,
+      selfCount,
+      labPending,
+      labNegative,
+      labPositive,
+      labUnsatisfactory,
+      overdueRecords,
+      labOverdue14: overdueRecords.length,
+    };
+  }, [records]);
+
+  const filteredRecords = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return records.filter((rec) => {
+      if (statusFilter !== 'all' && rec.staffStatus !== statusFilter) return false;
+      if (labFilter === 'overdue_14d') {
+        if (getPendingLabDays(rec) <= OVERDUE_LAB_DAYS) return false;
+      } else if (labFilter !== 'all' && rec.labResultStatus !== labFilter) {
+        return false;
+      }
+      if (startDate || endDate) {
+        const serviceDate = rec.collectionDate || toLocalIsoDate(rec.createdAtMs);
+        if (startDate && serviceDate < startDate) return false;
+        if (endDate && serviceDate > endDate) return false;
+      }
+      if (!q) return true;
+      return (
+        rec.fullName.toLowerCase().includes(q) ||
+        rec.nationalId.includes(q.replace(/\D/g, '') || q) ||
+        rec.hn.toLowerCase().includes(q) ||
+        rec.authenCode.toLowerCase().includes(q) ||
+        rec.hpvGenotype.toLowerCase().includes(q) ||
+        rec.phone.includes(q)
+      );
+    });
+  }, [records, searchTerm, statusFilter, labFilter, startDate, endDate]);
+
+  if (!currentUser) {
+    return (
+      <div className="no-print max-w-2xl mx-auto px-4 py-12">
+        <div className="bg-white border border-slate-200 rounded-xl p-8 text-center space-y-4">
+          <div className="w-11 h-11 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
+            <Lock className="w-5 h-5" />
+          </div>
+          <h2 className="text-lg font-semibold text-slate-900">
+            ทะเบียนข้อมูลผู้รับบริการ (สำหรับเจ้าหน้าที่)
+          </h2>
+          <p className="text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+            เพื่อคุ้มครองข้อมูลส่วนบุคคลและประวัติสุขภาพของผู้รับบริการ
+            กรุณาเข้าสู่ระบบด้วยบัญชี Google ของเจ้าหน้าที่เพื่อดู ค้นหา แก้ไข พิมพ์ A4
+            และส่งออกไฟล์ข้อมูล
+          </p>
+          <button
+            type="button"
+            onClick={onSignIn}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 transition-colors"
+          >
+            <span>เข้าสู่ระบบเจ้าหน้าที่ด้วย Google</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  async function handleConfirmDelete(id: string) {
+    setDeletingId(id);
+    try {
+      await onDeleteRecord(id);
+      setConfirmDeleteId(null);
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
+  return (
+    <div className="no-print max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+      {/* Header & Metrics Strip */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100">
+          <div>
+            <h1 className="text-lg font-bold text-slate-900">
+              ทะเบียนข้อมูลผู้รับบริการ HPV DNA Test
+            </h1>
+            <p className="text-xs text-slate-500 mt-0.5">
+              {isAdmin
+                ? 'สิทธิ์เจ้าหน้าที่คลินิก · สามารถดู แก้ไข Authen Code/HN พิมพ์ A4 และส่งออก CSV / Excel ได้ทั้งหมด'
+                : 'แสดงเฉพาะรายการที่คุณเป็นผู้บันทึก (หากต้องการดูรายการทั้งหมด กรุณาให้ผู้ดูแลเพิ่มสิทธิ์เจ้าหน้าที่)'}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={onRefresh}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
+              <span>รีเฟรช</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredRecords.length === 0}
+              onClick={() =>
+                exportBackupToJson(
+                  filteredRecords,
+                  clinicSettings,
+                  currentUser.email || currentUser.displayName || 'staff',
+                )
+              }
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>สำรอง .json ({filteredRecords.length})</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredRecords.length === 0}
+              onClick={() => exportScreeningsToCsv(filteredRecords)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>ส่งออก CSV ({filteredRecords.length})</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredRecords.length === 0}
+              onClick={() => exportScreeningsToExcel(filteredRecords)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>ส่งออก Excel ({filteredRecords.length})</span>
+            </button>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+          <div className="p-4">
+            <div className="text-xs text-slate-500">ระเบียนทั้งหมด</div>
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+              {metrics.total}
+            </div>
+          </div>
+          <div className="p-4">
+            <div className="text-xs text-slate-500">รอตรวจสอบ / รอ Authen</div>
+            <div className="text-2xl font-bold text-amber-700 tabular-nums mt-1">
+              {metrics.pending}
+            </div>
+          </div>
+          <div className="p-4">
+            <div className="text-xs text-slate-500">Authen / ส่งตรวจแล้ว</div>
+            <div className="text-2xl font-bold text-teal-700 tabular-nums mt-1">
+              {metrics.completed}
+            </div>
+          </div>
+          <div className="p-4">
+            <div className="text-xs text-slate-500">เก็บด้วยตนเอง (Self)</div>
+            <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">
+              {metrics.selfCount}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Overdue >14 Days Pending Lab Result Alert Banner */}
+      {!isLoading && metrics.labOverdue14 > 0 && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-lg bg-amber-100 text-amber-800 flex items-center justify-center shrink-0 mt-0.5">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <h2 className="text-sm font-semibold text-amber-950">
+                แจ้งเตือน: พบผู้รับบริการรอผลตรวจแล็บเกิน {OVERDUE_LAB_DAYS} วัน จำนวน{' '}
+                {metrics.labOverdue14} ราย
+              </h2>
+              <p className="text-xs text-amber-800 leading-relaxed">
+                กรุณาติดตามผลตรวจจากห้องปฏิบัติการและอัปเดตผลในทะเบียน:{' '}
+                {metrics.overdueRecords
+                  .slice(0, 3)
+                  .map(
+                    (r) =>
+                      `${r.fullName}${r.hn ? ` (HN ${r.hn})` : ''} รอ ${getPendingLabDays(r)} วัน`,
+                  )
+                  .join(' · ')}
+                {metrics.labOverdue14 > 3 ? ` และอีก ${metrics.labOverdue14 - 3} ราย` : ''}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              setLabFilter((prev) => (prev === 'overdue_14d' ? 'all' : 'overdue_14d'))
+            }
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+              labFilter === 'overdue_14d'
+                ? 'bg-slate-900 text-white hover:bg-slate-800'
+                : 'bg-amber-600 text-white hover:bg-amber-700'
+            }`}
+          >
+            <span>
+              {labFilter === 'overdue_14d'
+                ? 'แสดงทั้งหมด'
+                : `ดูเฉพาะเคสเกิน 14 วัน (${metrics.labOverdue14})`}
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Filter & Search Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div className="relative flex-1 max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="ค้นหา ชื่อ-นามสกุล, บัตรประชาชน, HN, Authen Code..."
+              className="w-full pl-9 pr-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+            />
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto">
+            {(
+              [
+                { id: 'all', label: 'ทั้งหมด' },
+                { id: 'pending', label: 'รอตรวจสอบ' },
+                { id: 'authen_completed', label: 'Authen แล้ว' },
+                { id: 'sent_to_lab', label: 'ส่งตรวจแล้ว' },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                  statusFilter === tab.id
+                    ? 'bg-white text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Lab Result Segmented Filter Bar */}
+        <div className="pt-3 border-t border-slate-100 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+          <div className="flex items-center gap-2">
+            <FlaskConical className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+            <span className="text-xs font-medium text-slate-700 whitespace-nowrap">
+              สถานะผลตรวจแล็บ:
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg overflow-x-auto flex-1 lg:flex-initial">
+            {(
+              [
+                {
+                  id: 'all',
+                  label: `ทั้งหมด (${metrics.total})`,
+                  activeCls: 'bg-white text-slate-900 shadow-sm',
+                },
+                {
+                  id: 'pending',
+                  label: `รอผล (Pending) · ${metrics.labPending}`,
+                  activeCls: 'bg-white text-amber-800 shadow-sm',
+                },
+                {
+                  id: 'overdue_14d',
+                  label: `รอผลเกิน 14 วัน · ${metrics.labOverdue14}`,
+                  activeCls: 'bg-amber-600 text-white shadow-sm',
+                },
+                {
+                  id: 'negative',
+                  label: `Negative · ${metrics.labNegative}`,
+                  activeCls: 'bg-white text-emerald-800 shadow-sm',
+                },
+                {
+                  id: 'positive',
+                  label: `Positive (ต้องติดตาม) · ${metrics.labPositive}`,
+                  activeCls: 'bg-rose-600 text-white shadow-sm',
+                },
+                {
+                  id: 'unsatisfactory',
+                  label: `เก็บใหม่ · ${metrics.labUnsatisfactory}`,
+                  activeCls: 'bg-white text-amber-900 shadow-sm',
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setLabFilter(tab.id)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 tabular-nums ${
+                  labFilter === tab.id
+                    ? tab.activeCls
+                    : tab.id === 'positive' && metrics.labPositive > 0
+                      ? 'text-rose-700 hover:text-rose-900'
+                      : tab.id === 'overdue_14d' && metrics.labOverdue14 > 0
+                        ? 'text-amber-800 font-semibold hover:text-amber-950'
+                        : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
+              <Calendar className="w-3.5 h-3.5 text-slate-500" />
+              <span>ช่วงวันที่รับบริการ:</span>
+            </span>
+
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-slate-500 whitespace-nowrap">ตั้งแต่</label>
+              <input
+                type="date"
+                aria-label="วันที่เริ่มต้น"
+                value={startDate}
+                max={endDate || undefined}
+                onChange={(e) => setStartDate(e.target.value)}
+                className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <label className="text-xs text-slate-500 whitespace-nowrap">ถึง</label>
+              <input
+                type="date"
+                aria-label="วันที่สิ้นสุด"
+                value={endDate}
+                min={startDate || undefined}
+                onChange={(e) => setEndDate(e.target.value)}
+                className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              />
+            </div>
+
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate('');
+                  setEndDate('');
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>ล้างวันที่</span>
+              </button>
+            )}
+          </div>
+
+          <div className="text-xs text-slate-500 tabular-nums">
+            แสดง {filteredRecords.length} จาก {records.length} รายการ
+          </div>
+        </div>
+      </div>
+
+      {/* Table Container */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        {isLoading ? (
+          <div className="divide-y divide-slate-100">
+            {[1, 2, 3, 4].map((row) => (
+              <div key={row} className="px-4 py-3.5 flex items-center gap-4 animate-pulse">
+                <div className="h-4 bg-slate-200 rounded w-24" />
+                <div className="h-4 bg-slate-200 rounded w-40" />
+                <div className="h-4 bg-slate-200 rounded w-32" />
+                <div className="h-4 bg-slate-200 rounded flex-1" />
+              </div>
+            ))}
+          </div>
+        ) : filteredRecords.length === 0 ? (
+          <div className="py-14 px-6 text-center space-y-3">
+            <p className="text-sm font-medium text-slate-800">
+              {records.length === 0
+                ? 'ยังไม่มีข้อมูลการลงทะเบียนผู้รับบริการในระบบ'
+                : 'ไม่พบข้อมูลที่ตรงกับเงื่อนไขการค้นหา'}
+            </p>
+            <p className="text-xs text-slate-500">
+              {records.length === 0
+                ? 'เริ่มต้นด้วยการกรอกแบบฟอร์มคัดกรอง HPV DNA Test เพื่อบันทึกข้อมูลรายแรก'
+                : 'ลองล้างคำค้นหา ช่วงวันที่ หรือเปลี่ยนตัวกรองสถานะด้านบน'}
+            </p>
+            {records.length === 0 ? (
+              <button
+                type="button"
+                onClick={onGoToNewForm}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 transition-colors"
+              >
+                <FilePlus2 className="w-4 h-4" />
+                <span>กรอกแบบฟอร์มรายแรก</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setSearchTerm('');
+                  setStatusFilter('all');
+                  setLabFilter('all');
+                  setStartDate('');
+                  setEndDate('');
+                }}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>ล้างตัวกรองทั้งหมด</span>
+              </button>
+            )}
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
+                  <th className="py-2.5 px-4 whitespace-nowrap">วันที่ส่งข้อมูล</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">ผู้รับบริการ</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">เลขบัตรประชาชน</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">HN / Authen</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">วิธีเก็บตัวอย่าง</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">สถานะ</th>
+                  <th className="py-2.5 px-4 whitespace-nowrap">ผลแล็บ HPV</th>
+                  <th className="py-2.5 px-4 text-right whitespace-nowrap">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm">
+                {filteredRecords.map((rec) => {
+                  const pendingDays = getPendingLabDays(rec);
+                  const isOverdueLab = pendingDays > OVERDUE_LAB_DAYS;
+                  return (
+                    <tr
+                      key={rec.id}
+                      className={`transition-colors ${
+                        isOverdueLab
+                          ? 'bg-amber-50/40 hover:bg-amber-50/75'
+                          : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      <td className="py-2.5 px-4 text-xs text-slate-600 tabular-nums whitespace-nowrap">
+                        {new Date(rec.createdAtMs).toLocaleDateString('th-TH', {
+                          year: '2-digit',
+                          month: 'short',
+                          day: 'numeric',
+                        })}
+                        <div className="text-[11px] text-slate-400">
+                          {new Date(rec.createdAtMs).toLocaleTimeString('th-TH', {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-4">
+                        <div className="font-medium text-slate-900">{rec.fullName}</div>
+                        <div className="text-xs text-slate-500 tabular-nums">
+                          อายุ {rec.age} ปี · {rec.phone}
+                        </div>
+                      </td>
+
+                      <td className="py-2.5 px-4 text-xs font-mono-tabular text-slate-700 whitespace-nowrap">
+                        {formatThaiNationalId(rec.nationalId)}
+                      </td>
+
+                      <td className="py-2.5 px-4 text-xs font-mono-tabular text-slate-700 whitespace-nowrap">
+                        <div>HN: {rec.hn || '-'}</div>
+                        <div className="text-slate-500">Authen: {rec.authenCode || '-'}</div>
+                      </td>
+
+                      <td className="py-2.5 px-4 text-xs text-slate-700 whitespace-nowrap">
+                        {rec.collectionMethod === 'self' ? 'เก็บด้วยตนเอง' : 'เจ้าหน้าที่เก็บ'}
+                      </td>
+
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        <StatusText status={rec.staffStatus} />
+                      </td>
+
+                      <td className="py-2.5 px-4 whitespace-nowrap">
+                        {isAdmin ? (
+                          <button
+                            type="button"
+                            onClick={() => setLabTarget(rec)}
+                            className="text-left hover:underline focus:outline-none"
+                            title="คลิกเพื่อบันทึก / แก้ไขผลการตรวจแล็บ HPV DNA"
+                          >
+                            <LabResultCell rec={rec} pendingDays={pendingDays} />
+                          </button>
+                        ) : (
+                          <LabResultCell rec={rec} pendingDays={pendingDays} />
+                        )}
+                      </td>
+
+                      <td className="py-2.5 px-4 text-right whitespace-nowrap">
+                        {confirmDeleteId === rec.id ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              disabled={deletingId === rec.id}
+                              onClick={() => handleConfirmDelete(rec.id)}
+                              className="px-2.5 py-1 text-xs font-medium text-white bg-red-600 rounded hover:bg-red-700"
+                            >
+                              {deletingId === rec.id ? 'กำลังลบ...' : 'ยืนยันลบ'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1 text-xs text-slate-600 border border-slate-200 rounded hover:bg-slate-50"
+                            >
+                              ยกเลิก
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="inline-flex items-center gap-1">
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => setLabTarget(rec)}
+                                className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
+                                title="บันทึกผลตรวจแล็บ HPV DNA"
+                              >
+                                <FlaskConical className="w-4 h-4" />
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSmsTarget({
+                                  fullName: rec.fullName,
+                                  phone: rec.phone,
+                                  clinicName: rec.clinicName || clinicSettings.clinicName,
+                                  collectionDate: rec.collectionDate,
+                                  collectionMethod: rec.collectionMethod,
+                                  highRiskAge15To29: rec.highRiskAge15To29,
+                                })
+                              }
+                              className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
+                              title="จำลองส่ง SMS แจ้งเตือนวันนัด"
+                            >
+                              <MessageSquare className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onPrintAppointmentCard(rec)}
+                              className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
+                              title="พิมพ์บัตรนัดหมาย (A5/พกพา)"
+                            >
+                              <CreditCard className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onEditRecord(rec)}
+                              className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
+                              title="ดู / แก้ไขข้อมูล"
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onPrintRecord(rec)}
+                              className="p-1.5 text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-md transition-colors"
+                              title="พิมพ์ใบฟอร์ม A4"
+                            >
+                              <Printer className="w-4 h-4" />
+                            </button>
+                            {isAdmin && (
+                              <button
+                                type="button"
+                                onClick={() => setConfirmDeleteId(rec.id)}
+                                className="p-1.5 text-slate-500 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                                title="ลบระเบียน"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <SmsReminderModal
+        isOpen={smsTarget !== null}
+        target={smsTarget}
+        onClose={() => setSmsTarget(null)}
+      />
+
+      <LabResultModal
+        isOpen={labTarget !== null}
+        record={labTarget}
+        onClose={() => setLabTarget(null)}
+        onSave={onUpdateLabResult}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,623 @@
+import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import { CheckCircle2, LogIn, LogOut, X } from 'lucide-react';
+import { useCallback, useEffect, useState } from 'react';
+import { AnalyticsDashboard } from './components/AnalyticsDashboard';
+import { AppointmentCardModal } from './components/AppointmentCardModal';
+import { ClinicSettingsPanel, type RestoreSummary } from './components/ClinicSettingsPanel';
+import { ErrorBoundary } from './components/ErrorBoundary';
+import { PrintableA4Form } from './components/PrintableA4Form';
+import {
+  PrintableAppointmentCard,
+  type AppointmentCardConfig,
+} from './components/PrintableAppointmentCard';
+import {
+  PrintableSpecimenLabel,
+  type SpecimenLabelConfig,
+} from './components/PrintableSpecimenLabel';
+import { ScreeningForm } from './components/ScreeningForm';
+import { SpecimenLabelModal } from './components/SpecimenLabelModal';
+import { StaffRegistry } from './components/StaffRegistry';
+import { auth, googleProvider } from './lib/firebase';
+import {
+  addStaffMember,
+  checkIsStaffAdmin,
+  createScreeningRecord,
+  deleteScreeningRecord,
+  fetchClinicSettings,
+  fetchScreenings,
+  fetchStaffMembers,
+  removeStaffMember,
+  restoreScreeningRecord,
+  saveClinicSettings,
+  updateScreeningLabResult,
+  updateScreeningRecord,
+} from './lib/screeningService';
+import {
+  DEFAULT_CLINIC_SETTINGS,
+  type ClinicSettings,
+  type LabResultStatus,
+  type ScreeningFormData,
+  type ScreeningRecord,
+  type StaffMember,
+} from './types/screening';
+import type { ParsedBackupPreview } from './utils/jsonBackup';
+
+type ActiveTab = 'form' | 'registry' | 'analytics' | 'settings';
+
+function createEmptyFormData(defaultClinicName = ''): ScreeningFormData {
+  const todayIso = new Date().toISOString().slice(0, 10);
+  return {
+    collectionMethod: 'staff',
+    collectionDate: todayIso,
+    authenCode: '',
+    authenDate: '',
+    clinicName: defaultClinicName,
+    hn: '',
+    staffStatus: 'pending',
+    nationalId: '',
+    fullName: '',
+    previousNameHistory: '',
+    phone: '',
+    address: '',
+    neverPregnant: false,
+    gravida: 0,
+    para: 0,
+    abortus: 0,
+    living: 0,
+    highRiskAge15To29: false,
+    lastChildAge: '',
+    lmpDate: '',
+    hormonalContraception: '',
+    birthDate: '',
+    age: 0,
+    priorScreeningStatus: 'none',
+    priorScreeningDate: '',
+    priorScreeningDetails: '',
+    patientSignatureStrokes: '',
+    staffSignatureStrokes: '',
+    patientSignedName: '',
+    staffSignedName: '',
+    labResultStatus: 'pending',
+    hpvGenotype: '',
+    labResultDate: '',
+    labResultNote: '',
+  };
+}
+
+function recordToFormData(rec: ScreeningRecord): ScreeningFormData {
+  return {
+    collectionMethod: rec.collectionMethod,
+    collectionDate: rec.collectionDate,
+    authenCode: rec.authenCode,
+    authenDate: rec.authenDate,
+    clinicName: rec.clinicName,
+    hn: rec.hn,
+    staffStatus: rec.staffStatus,
+    nationalId: rec.nationalId,
+    fullName: rec.fullName,
+    previousNameHistory: rec.previousNameHistory,
+    phone: rec.phone,
+    address: rec.address,
+    neverPregnant: rec.neverPregnant,
+    gravida: rec.gravida,
+    para: rec.para,
+    abortus: rec.abortus,
+    living: rec.living,
+    highRiskAge15To29: rec.highRiskAge15To29,
+    lastChildAge: rec.lastChildAge,
+    lmpDate: rec.lmpDate,
+    hormonalContraception: rec.hormonalContraception,
+    birthDate: rec.birthDate,
+    age: rec.age,
+    priorScreeningStatus: rec.priorScreeningStatus,
+    priorScreeningDate: rec.priorScreeningDate,
+    priorScreeningDetails: rec.priorScreeningDetails,
+    patientSignatureStrokes: rec.patientSignatureStrokes,
+    staffSignatureStrokes: rec.staffSignatureStrokes,
+    patientSignedName: rec.patientSignedName,
+    staffSignedName: rec.staffSignedName,
+    labResultStatus: rec.labResultStatus,
+    hpvGenotype: rec.hpvGenotype,
+    labResultDate: rec.labResultDate,
+    labResultNote: rec.labResultNote,
+  };
+}
+
+function AppContent() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>('form');
+  const [authReady, setAuthReady] = useState(false);
+  const [currentUser, setCurrentUser] = useState<User | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
+  const [clinicSettings, setClinicSettings] = useState<ClinicSettings>(DEFAULT_CLINIC_SETTINGS);
+  const [formData, setFormData] = useState<ScreeningFormData>(() => createEmptyFormData());
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [printData, setPrintData] = useState<ScreeningFormData | null>(null);
+  const [appointmentCardTarget, setAppointmentCardTarget] = useState<{
+    data: ScreeningFormData;
+    intervalYears?: 1 | 5;
+  } | null>(null);
+  const [printCardConfig, setPrintCardConfig] = useState<AppointmentCardConfig | null>(null);
+  const [specimenLabelTarget, setSpecimenLabelTarget] = useState<ScreeningFormData | null>(null);
+  const [printSpecimenConfig, setPrintSpecimenConfig] = useState<SpecimenLabelConfig | null>(null);
+
+  const [records, setRecords] = useState<ScreeningRecord[]>([]);
+  const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
+  const [loadingRecords, setLoadingRecords] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  function showToast(msg: string) {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage((prev) => (prev === msg ? null : prev));
+    }, 4500);
+  }
+
+  // Load public clinic settings on boot
+  useEffect(() => {
+    let active = true;
+    fetchClinicSettings()
+      .then((settings) => {
+        if (!active) return;
+        setClinicSettings(settings);
+        setFormData((prev) =>
+          prev.clinicName ? prev : { ...prev, clinicName: settings.clinicName },
+        );
+      })
+      .catch(() => {
+        // Default settings remain active if document does not exist yet
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auth Readiness Gate
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (user) => {
+      setCurrentUser(user);
+      if (user) {
+        try {
+          const adminFlag = await checkIsStaffAdmin(user);
+          setIsAdmin(adminFlag);
+        } catch {
+          setIsAdmin(false);
+        }
+      } else {
+        setIsAdmin(false);
+        setRecords([]);
+        setStaffMembers([]);
+      }
+      setAuthReady(true);
+    });
+    return unsubscribe;
+  }, []);
+
+  const refreshRegistry = useCallback(async () => {
+    if (!authReady || !currentUser) return;
+    setLoadingRecords(true);
+    try {
+      const list = await fetchScreenings(currentUser, isAdmin);
+      setRecords(list);
+      if (isAdmin) {
+        const staff = await fetchStaffMembers();
+        setStaffMembers(staff);
+      }
+    } finally {
+      setLoadingRecords(false);
+    }
+  }, [authReady, currentUser, isAdmin]);
+
+  useEffect(() => {
+    if (authReady && currentUser) {
+      refreshRegistry();
+    }
+  }, [authReady, currentUser, isAdmin, refreshRegistry]);
+
+  async function handleSignIn() {
+    try {
+      await signInWithPopup(auth, googleProvider);
+      showToast('เข้าสู่ระบบเจ้าหน้าที่เรียบร้อยแล้ว');
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      if (!msg.includes('popup-closed-by-user')) {
+        showToast('ไม่สามารถเข้าสู่ระบบได้ กรุณาลองใหม่อีกครั้ง');
+      }
+    }
+  }
+
+  async function handleSignOut() {
+    await signOut(auth);
+    showToast('ออกจากระบบแล้ว');
+  }
+
+  useEffect(() => {
+    function handleAfterPrint() {
+      setPrintCardConfig(null);
+      setPrintSpecimenConfig(null);
+    }
+    window.addEventListener('afterprint', handleAfterPrint);
+    return () => window.removeEventListener('afterprint', handleAfterPrint);
+  }, []);
+
+  function triggerPrint(dataToPrint: ScreeningFormData) {
+    setPrintCardConfig(null);
+    setPrintSpecimenConfig(null);
+    setPrintData(dataToPrint);
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  }
+
+  function triggerPrintAppointmentCard(config: AppointmentCardConfig) {
+    setPrintSpecimenConfig(null);
+    setPrintCardConfig(config);
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  }
+
+  function triggerPrintSpecimenLabel(config: SpecimenLabelConfig) {
+    setPrintCardConfig(null);
+    setPrintSpecimenConfig(config);
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  }
+
+  async function handleFormSubmit(printAfterSave: boolean) {
+    setIsSaving(true);
+    try {
+      const snapshotToPrint = { ...formData };
+      if (editingId) {
+        await updateScreeningRecord(editingId, formData, isAdmin);
+        showToast('อัปเดตข้อมูลผู้รับบริการเรียบร้อยแล้ว');
+      } else {
+        await createScreeningRecord(formData, currentUser, isAdmin);
+        showToast('บันทึกข้อมูลคัดกรองลงฐานข้อมูลเรียบร้อยแล้ว');
+      }
+
+      if (currentUser) {
+        await refreshRegistry();
+      }
+
+      if (printAfterSave) {
+        triggerPrint(snapshotToPrint);
+      }
+
+      if (!editingId) {
+        setFormData(createEmptyFormData(clinicSettings.clinicName));
+      } else {
+        setEditingId(null);
+        setFormData(createEmptyFormData(clinicSettings.clinicName));
+      }
+    } finally {
+      setIsSaving(false);
+    }
+  }
+
+  function handleResetForm() {
+    setEditingId(null);
+    setFormData(createEmptyFormData(clinicSettings.clinicName));
+  }
+
+  function handleEditRecord(rec: ScreeningRecord) {
+    setEditingId(rec.id);
+    setFormData(recordToFormData(rec));
+    setActiveTab('form');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  async function handleDeleteRecord(id: string) {
+    await deleteScreeningRecord(id);
+    setRecords((prev) => prev.filter((r) => r.id !== id));
+    if (editingId === id) {
+      handleResetForm();
+    }
+    showToast('ลบระเบียนข้อมูลเรียบร้อยแล้ว');
+  }
+
+  async function handleUpdateLabResult(
+    id: string,
+    payload: {
+      labResultStatus: LabResultStatus;
+      hpvGenotype: string;
+      labResultDate: string;
+      labResultNote: string;
+      markSentToLab: boolean;
+    },
+  ) {
+    const saved = await updateScreeningLabResult(id, payload);
+    setRecords((prev) =>
+      prev.map((rec) =>
+        rec.id === id
+          ? {
+              ...rec,
+              ...saved,
+              staffStatus: payload.markSentToLab ? 'sent_to_lab' : rec.staffStatus,
+              updatedAtMs: Date.now(),
+            }
+          : rec,
+      ),
+    );
+    showToast('บันทึกผลการตรวจแล็บ HPV DNA เรียบร้อยแล้ว');
+  }
+
+  async function handleSaveClinicSettings(next: ClinicSettings) {
+    if (!currentUser?.email) return;
+    await saveClinicSettings(next, currentUser.email);
+    setClinicSettings(next);
+    if (!editingId && !formData.clinicName) {
+      setFormData((prev) => ({ ...prev, clinicName: next.clinicName }));
+    }
+    showToast('บันทึกการตั้งค่าคลินิกและ QR Code แล้ว');
+  }
+
+  async function handleAddStaff(member: StaffMember) {
+    await addStaffMember(member);
+    const updated = await fetchStaffMembers();
+    setStaffMembers(updated);
+    showToast('เพิ่มสิทธิ์เจ้าหน้าที่เรียบร้อยแล้ว');
+  }
+
+  async function handleRemoveStaff(uid: string) {
+    await removeStaffMember(uid);
+    setStaffMembers((prev) => prev.filter((m) => m.uid !== uid));
+    showToast('ถอนสิทธิ์เจ้าหน้าที่เรียบร้อยแล้ว');
+  }
+
+  async function handleRestoreBackup(
+    preview: ParsedBackupPreview,
+    options: { overwriteExisting: boolean; restoreSettings: boolean },
+    onProgress: (done: number, total: number) => void,
+  ): Promise<RestoreSummary> {
+    if (!currentUser?.email) {
+      throw new Error('กรุณาเข้าสู่ระบบเจ้าหน้าที่ก่อนกู้คืนข้อมูล');
+    }
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+    const total = preview.validRecords.length;
+
+    for (let i = 0; i < total; i++) {
+      const outcome = await restoreScreeningRecord(
+        preview.validRecords[i],
+        currentUser,
+        options.overwriteExisting,
+      );
+      if (outcome === 'created') created += 1;
+      else if (outcome === 'updated') updated += 1;
+      else skipped += 1;
+      onProgress(i + 1, total);
+    }
+
+    let settingsRestored = false;
+    if (options.restoreSettings && preview.clinicSettings) {
+      await saveClinicSettings(preview.clinicSettings, currentUser.email);
+      setClinicSettings(preview.clinicSettings);
+      settingsRestored = true;
+    }
+
+    await refreshRegistry();
+    showToast(`กู้คืนข้อมูลสำเร็จ (เพิ่มใหม่ ${created} · อัปเดต ${updated} · ข้าม ${skipped})`);
+    return { created, updated, skipped, settingsRestored };
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 flex flex-col">
+      {/* Top Bar Contract: 3 zones separated by gap-8 */}
+      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+          {/* Zone 1: Single-line Wordmark */}
+          <button
+            type="button"
+            onClick={() => setActiveTab('form')}
+            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 text-left"
+          >
+            คัดกรองมะเร็งปากมดลูก HPV DNA
+          </button>
+
+          {/* Zone 2: Clean Single-Line Nav Links */}
+          <nav className="flex items-center gap-5 sm:gap-7 overflow-x-auto">
+            <button
+              type="button"
+              onClick={() => setActiveTab('form')}
+              className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'form'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              แบบฟอร์มคัดกรอง
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('registry')}
+              className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'registry'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ทะเบียนผู้รับบริการ
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('analytics')}
+              className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'analytics'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              สถิติและกราฟ
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('settings')}
+              className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'settings'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              ตั้งค่า รพ./QR
+            </button>
+          </nav>
+
+          {/* Zone 3: Single Primary Action */}
+          <div className="shrink-0">
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>ออกจากระบบ</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSignIn}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 transition-colors whitespace-nowrap shrink-0"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>เข้าสู่ระบบเจ้าหน้าที่</span>
+              </button>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="flex-1">
+        {activeTab === 'form' && (
+          <ScreeningForm
+            formData={formData}
+            onChange={setFormData}
+            editingId={editingId}
+            clinicSettings={clinicSettings}
+            currentUser={currentUser}
+            isAdmin={isAdmin}
+            isSaving={isSaving}
+            onSubmit={handleFormSubmit}
+            onReset={handleResetForm}
+            onPrintPreview={() => triggerPrint(formData)}
+            onPrintAppointmentCard={(intervalYears) =>
+              setAppointmentCardTarget({ data: formData, intervalYears })
+            }
+            onPrintSpecimenLabel={() => setSpecimenLabelTarget(formData)}
+            onRequestStaffSignIn={handleSignIn}
+          />
+        )}
+
+        {activeTab === 'registry' && (
+          <StaffRegistry
+            currentUser={currentUser}
+            isAdmin={isAdmin}
+            clinicSettings={clinicSettings}
+            records={records}
+            isLoading={loadingRecords}
+            onRefresh={refreshRegistry}
+            onEditRecord={handleEditRecord}
+            onPrintRecord={(rec) => triggerPrint(recordToFormData(rec))}
+            onPrintAppointmentCard={(rec) =>
+              setAppointmentCardTarget({ data: recordToFormData(rec) })
+            }
+            onUpdateLabResult={handleUpdateLabResult}
+            onDeleteRecord={handleDeleteRecord}
+            onGoToNewForm={() => {
+              handleResetForm();
+              setActiveTab('form');
+            }}
+            onSignIn={handleSignIn}
+          />
+        )}
+
+        {activeTab === 'analytics' && (
+          <AnalyticsDashboard
+            currentUser={currentUser}
+            isAdmin={isAdmin}
+            clinicName={clinicSettings.clinicName}
+            records={records}
+            isLoading={loadingRecords}
+            onRefresh={refreshRegistry}
+            onGoToNewForm={() => {
+              handleResetForm();
+              setActiveTab('form');
+            }}
+            onSignIn={handleSignIn}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <ClinicSettingsPanel
+            currentUser={currentUser}
+            isAdmin={isAdmin}
+            clinicSettings={clinicSettings}
+            records={records}
+            staffMembers={staffMembers}
+            onSaveSettings={handleSaveClinicSettings}
+            onRestoreBackup={handleRestoreBackup}
+            onAddStaff={handleAddStaff}
+            onRemoveStaff={handleRemoveStaff}
+            onSignIn={handleSignIn}
+          />
+        )}
+      </main>
+
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="no-print fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 bg-slate-900 text-white text-sm rounded-lg shadow-lg border border-slate-800">
+          <CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0" />
+          <span>{toastMessage}</span>
+          <button
+            type="button"
+            onClick={() => setToastMessage(null)}
+            className="text-slate-400 hover:text-white ml-1"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
+      <AppointmentCardModal
+        isOpen={appointmentCardTarget !== null}
+        data={appointmentCardTarget?.data ?? null}
+        preferredIntervalYears={appointmentCardTarget?.intervalYears}
+        clinicSettings={clinicSettings}
+        onClose={() => setAppointmentCardTarget(null)}
+        onPrint={triggerPrintAppointmentCard}
+      />
+
+      <SpecimenLabelModal
+        isOpen={specimenLabelTarget !== null}
+        data={specimenLabelTarget}
+        clinicSettings={clinicSettings}
+        onClose={() => setSpecimenLabelTarget(null)}
+        onPrint={triggerPrintSpecimenLabel}
+      />
+
+      {/* Print Sheet (Visible only in @media print) */}
+      {printSpecimenConfig ? (
+        <PrintableSpecimenLabel config={printSpecimenConfig} clinicSettings={clinicSettings} />
+      ) : printCardConfig ? (
+        <PrintableAppointmentCard config={printCardConfig} clinicSettings={clinicSettings} />
+      ) : (
+        activeTab !== 'analytics' && (
+          <PrintableA4Form data={printData ?? formData} clinicSettings={clinicSettings} />
+        )
+      )}
+    </div>
+  );
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AppContent />
+    </ErrorBoundary>
+  );
+}

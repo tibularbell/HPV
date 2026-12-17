@@ -1,0 +1,6 @@
+{
+  "name": "ระบบคัดกรองมะเร็งปากมดลูก HPV DNA Test",
+  "description": "แบบฟอร์มคัดกรองมะเร็งปากมดลูกด้วยวิธี HPV DNA Test แบบ Single Page สำหรับเก็บข้อมูลผู้รับบริการอัตโนมัติ พร้อมระบบจัดการข้อมูลเจ้าหน้าที่ ลายเซ็นดิจิทัล QR Code และพิมพ์เอกสาร A4",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

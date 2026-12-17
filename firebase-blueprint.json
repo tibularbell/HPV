@@ -1,0 +1,334 @@
+{
+  "entities": {
+    "ScreeningRecord": {
+      "title": "ScreeningRecord",
+      "description": "ข้อมูลการลงทะเบียนและคัดกรองมะเร็งปากมดลูกด้วยวิธี HPV DNA Test (แบบฟอร์ม V.160923)",
+      "type": "object",
+      "properties": {
+        "collectionMethod": {
+          "type": "string",
+          "enum": ["staff", "self"],
+          "description": "ลักษณะการเก็บตัวอย่าง (staff = โดยเจ้าหน้าที่, self = ด้วยตนเอง)"
+        },
+        "collectionDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "วันที่เก็บตัวอย่าง (สำหรับเจ้าหน้าที่)"
+        },
+        "authenCode": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "รหัส Authen Code (สำหรับเจ้าหน้าที่)"
+        },
+        "authenDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "วันที่ Authen (สำหรับเจ้าหน้าที่)"
+        },
+        "clinicName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "ชื่อโรงพยาบาลหรือคลินิก"
+        },
+        "hn": {
+          "type": "string",
+          "maxLength": 40,
+          "description": "รหัสผู้ป่วย HN"
+        },
+        "staffStatus": {
+          "type": "string",
+          "enum": ["pending", "authen_completed", "sent_to_lab"],
+          "description": "สถานะดำเนินการของเจ้าหน้าที่"
+        },
+        "nationalId": {
+          "type": "string",
+          "minLength": 13,
+          "maxLength": 13,
+          "pattern": "^[0-9]{13}$",
+          "description": "หมายเลขบัตรประชาชน 13 หลัก"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "ชื่อ-นามสกุลผู้รับบริการ"
+        },
+        "previousNameHistory": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "ประวัติการเปลี่ยนชื่อ-นามสกุล"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 30,
+          "description": "เบอร์โทรศัพท์ติดต่อ"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500,
+          "description": "ที่อยู่ปัจจุบัน"
+        },
+        "neverPregnant": {
+          "type": "boolean",
+          "description": "ประวัติไม่เคยตั้งครรภ์"
+        },
+        "gravida": {
+          "type": "number",
+          "description": "จำนวนการตั้งครรภ์ (G)"
+        },
+        "para": {
+          "type": "number",
+          "description": "จำนวนการคลอด (P)"
+        },
+        "abortus": {
+          "type": "number",
+          "description": "จำนวนครั้งการแท้ง (A)"
+        },
+        "living": {
+          "type": "number",
+          "description": "จำนวนบุตรที่มีชีวิตอยู่ (L)"
+        },
+        "highRiskAge15To29": {
+          "type": "boolean",
+          "description": "คนไข้อายุ 15-29 ปี มีความเสี่ยงสูง"
+        },
+        "lastChildAge": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "อายุปัจจุบันของบุตรคนสุดท้าย (Last)"
+        },
+        "lmpDate": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "วันแรกของประจำเดือนรอบสุดท้าย (LMP)"
+        },
+        "hormonalContraception": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "วิธีคุมกำเนิด (Hormonal)"
+        },
+        "birthDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "วัน/เดือน/ปีเกิด (YYYY-MM-DD)"
+        },
+        "age": {
+          "type": "number",
+          "description": "อายุ (ปี)"
+        },
+        "priorScreeningStatus": {
+          "type": "string",
+          "enum": ["none", "hpv_dna", "pap_smear"],
+          "description": "ประวัติคัดกรองในรอบ 5 ปี"
+        },
+        "priorScreeningDate": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "วันที่ตรวจคัดกรองครั้งก่อน"
+        },
+        "priorScreeningDetails": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "รายละเอียดวิธีและผลการตรวจครั้งก่อน"
+        },
+        "patientSignatureStrokes": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "ข้อมูลเส้นเวกเตอร์ลายเซ็นผู้รับบริการ"
+        },
+        "staffSignatureStrokes": {
+          "type": "string",
+          "maxLength": 8000,
+          "description": "ข้อมูลเส้นเวกเตอร์ลายเซ็นเจ้าหน้าที่คัดกรอง"
+        },
+        "patientSignedName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "ชื่อผู้ลงนาม (ผู้รับบริการ)"
+        },
+        "staffSignedName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "ชื่อผู้ลงนาม (เจ้าหน้าที่คัดกรอง)"
+        },
+        "labResultStatus": {
+          "type": "string",
+          "enum": ["pending", "negative", "positive", "unsatisfactory"],
+          "description": "ผลการตรวจทางห้องปฏิบัติการ HPV DNA Test"
+        },
+        "hpvGenotype": {
+          "type": "string",
+          "maxLength": 100,
+          "description": "สายพันธุ์เชื้อ HPV ที่ตรวจพบ (เช่น HPV 16, HPV 18, Non-16/18)"
+        },
+        "labResultDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "วันที่ออกผลการตรวจห้องปฏิบัติการ (YYYY-MM-DD)"
+        },
+        "labResultNote": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "หมายเหตุผลการตรวจแล็บและแนวทางติดตาม"
+        },
+        "submittedByUid": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "UID ของผู้บันทึกข้อมูล (ว่างได้กรณีผู้รับบริการส่งเอง)"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "วันเวลาที่สร้างระเบียน"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "วันเวลาที่แก้ไขล่าสุด"
+        }
+      },
+      "required": [
+        "collectionMethod",
+        "collectionDate",
+        "authenCode",
+        "authenDate",
+        "clinicName",
+        "hn",
+        "staffStatus",
+        "nationalId",
+        "fullName",
+        "previousNameHistory",
+        "phone",
+        "address",
+        "neverPregnant",
+        "gravida",
+        "para",
+        "abortus",
+        "living",
+        "highRiskAge15To29",
+        "lastChildAge",
+        "lmpDate",
+        "hormonalContraception",
+        "birthDate",
+        "age",
+        "priorScreeningStatus",
+        "priorScreeningDate",
+        "priorScreeningDetails",
+        "patientSignatureStrokes",
+        "staffSignatureStrokes",
+        "patientSignedName",
+        "staffSignedName",
+        "submittedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ClinicSettings": {
+      "title": "ClinicSettings",
+      "description": "การตั้งค่าชื่อ รพ./คลินิก และลิงก์ QR Code สำหรับแบบฟอร์ม HPV DNA Test",
+      "type": "object",
+      "properties": {
+        "clinicName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "ชื่อโรงพยาบาล / คลินิกเริ่มต้น"
+        },
+        "qrVideoTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "หัวข้อ QR Code ชุดที่ 1 (วิดีโอสาธิต)"
+        },
+        "qrVideoUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "URL สำหรับ QR Code วิดีโอสาธิตการเก็บตัวอย่าง"
+        },
+        "qrGuideTitle": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "หัวข้อ QR Code ชุดที่ 2 (คู่มือแนะนำ)"
+        },
+        "qrGuideUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "URL สำหรับ QR Code คู่มือขั้นตอนการเก็บตัวอย่าง"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "เวลาที่อัปเดตล่าสุด"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "อีเมลเจ้าหน้าที่ผู้อัปเดตล่าสุด"
+        }
+      },
+      "required": [
+        "clinicName",
+        "qrVideoTitle",
+        "qrVideoUrl",
+        "qrGuideTitle",
+        "qrGuideUrl",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "รายชื่อเจ้าหน้าที่ผู้มีสิทธิ์จัดการข้อมูลคัดกรองในคลินิก",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Firebase Auth UID ของเจ้าหน้าที่"
+        },
+        "email": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 150,
+          "description": "อีเมลเจ้าหน้าที่"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "ชื่อเจ้าหน้าที่"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["staff", "admin"],
+          "description": "บทบาทในระบบ"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "เวลาที่เพิ่มสิทธิ์"
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/screenings/{screeningId}": {
+      "schema": { "$ref": "#/entities/ScreeningRecord" },
+      "description": "ระเบียนข้อมูลคัดกรองมะเร็งปากมดลูก HPV DNA Test"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ClinicSettings" },
+      "description": "การตั้งค่าสถานพยาบาลและลิงก์ QR Code (เอกสาร clinic)"
+    },
+    "/staff/{staffUid}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "บัญชีเจ้าหน้าที่ที่ได้รับสิทธิ์เข้าถึงข้อมูลผู้รับบริการ"
+    }
+  }
+}
