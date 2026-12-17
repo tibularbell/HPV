@@ -5,11 +5,18 @@ import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AppointmentCardModal } from './components/AppointmentCardModal';
 import { ClinicSettingsPanel, type RestoreSummary } from './components/ClinicSettingsPanel';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { FacilityManual, PrintableFacilityManual } from './components/FacilityManual';
+import { LabReportModal } from './components/LabReportModal';
 import { PrintableA4Form } from './components/PrintableA4Form';
 import {
   PrintableAppointmentCard,
   type AppointmentCardConfig,
 } from './components/PrintableAppointmentCard';
+import {
+  PrintableLabReport,
+  type LabReportConfig,
+  type LabReportMode,
+} from './components/PrintableLabReport';
 import {
   PrintableSpecimenLabel,
   type SpecimenLabelConfig,
@@ -42,7 +49,7 @@ import {
 } from './types/screening';
 import type { ParsedBackupPreview } from './utils/jsonBackup';
 
-type ActiveTab = 'form' | 'registry' | 'analytics' | 'settings';
+type ActiveTab = 'form' | 'registry' | 'analytics' | 'settings' | 'manual';
 
 function createEmptyFormData(defaultClinicName = ''): ScreeningFormData {
   const todayIso = new Date().toISOString().slice(0, 10);
@@ -140,6 +147,13 @@ function AppContent() {
   const [printCardConfig, setPrintCardConfig] = useState<AppointmentCardConfig | null>(null);
   const [specimenLabelTarget, setSpecimenLabelTarget] = useState<ScreeningFormData | null>(null);
   const [printSpecimenConfig, setPrintSpecimenConfig] = useState<SpecimenLabelConfig | null>(null);
+  const [labReportTarget, setLabReportTarget] = useState<{
+    mode: LabReportMode;
+    record: ScreeningRecord | null;
+    records: ScreeningRecord[];
+  } | null>(null);
+  const [printLabReportConfig, setPrintLabReportConfig] = useState<LabReportConfig | null>(null);
+  const [printManual, setPrintManual] = useState(false);
 
   const [records, setRecords] = useState<ScreeningRecord[]>([]);
   const [staffMembers, setStaffMembers] = useState<StaffMember[]>([]);
@@ -236,6 +250,8 @@ function AppContent() {
     function handleAfterPrint() {
       setPrintCardConfig(null);
       setPrintSpecimenConfig(null);
+      setPrintLabReportConfig(null);
+      setPrintManual(false);
     }
     window.addEventListener('afterprint', handleAfterPrint);
     return () => window.removeEventListener('afterprint', handleAfterPrint);
@@ -244,6 +260,8 @@ function AppContent() {
   function triggerPrint(dataToPrint: ScreeningFormData) {
     setPrintCardConfig(null);
     setPrintSpecimenConfig(null);
+    setPrintLabReportConfig(null);
+    setPrintManual(false);
     setPrintData(dataToPrint);
     setTimeout(() => {
       window.print();
@@ -252,6 +270,8 @@ function AppContent() {
 
   function triggerPrintAppointmentCard(config: AppointmentCardConfig) {
     setPrintSpecimenConfig(null);
+    setPrintLabReportConfig(null);
+    setPrintManual(false);
     setPrintCardConfig(config);
     setTimeout(() => {
       window.print();
@@ -260,7 +280,29 @@ function AppContent() {
 
   function triggerPrintSpecimenLabel(config: SpecimenLabelConfig) {
     setPrintCardConfig(null);
+    setPrintLabReportConfig(null);
+    setPrintManual(false);
     setPrintSpecimenConfig(config);
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  }
+
+  function triggerPrintLabReport(config: LabReportConfig) {
+    setPrintCardConfig(null);
+    setPrintSpecimenConfig(null);
+    setPrintManual(false);
+    setPrintLabReportConfig(config);
+    setTimeout(() => {
+      window.print();
+    }, 100);
+  }
+
+  function triggerPrintManual() {
+    setPrintCardConfig(null);
+    setPrintSpecimenConfig(null);
+    setPrintLabReportConfig(null);
+    setPrintManual(true);
     setTimeout(() => {
       window.print();
     }, 100);
@@ -464,6 +506,17 @@ function AppContent() {
             >
               ตั้งค่า รพ./QR
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('manual')}
+              className={`text-sm font-medium py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 ${
+                activeTab === 'manual'
+                  ? 'border-teal-600 text-teal-700'
+                  : 'border-transparent text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              คู่มือสถานบริการ
+            </button>
           </nav>
 
           {/* Zone 3: Single Primary Action */}
@@ -526,6 +579,9 @@ function AppContent() {
             onPrintAppointmentCard={(rec) =>
               setAppointmentCardTarget({ data: recordToFormData(rec) })
             }
+            onOpenLabReport={(mode, record, scopedRecords) =>
+              setLabReportTarget({ mode, record: record ?? null, records: scopedRecords })
+            }
             onUpdateLabResult={handleUpdateLabResult}
             onDeleteRecord={handleDeleteRecord}
             onGoToNewForm={() => {
@@ -566,6 +622,17 @@ function AppContent() {
             onSignIn={handleSignIn}
           />
         )}
+
+        {activeTab === 'manual' && (
+          <FacilityManual
+            clinicSettings={clinicSettings}
+            currentUser={currentUser}
+            isAdmin={isAdmin}
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            onSignIn={handleSignIn}
+            onPrintManual={triggerPrintManual}
+          />
+        )}
       </main>
 
       {/* Toast Notification */}
@@ -600,11 +667,26 @@ function AppContent() {
         onPrint={triggerPrintSpecimenLabel}
       />
 
+      <LabReportModal
+        isOpen={labReportTarget !== null}
+        initialMode={labReportTarget?.mode ?? 'weekly'}
+        initialRecord={labReportTarget?.record ?? null}
+        records={labReportTarget?.records ?? records}
+        clinicSettings={clinicSettings}
+        printedBy={currentUser?.displayName || currentUser?.email || 'เจ้าหน้าที่คลินิก'}
+        onClose={() => setLabReportTarget(null)}
+        onPrint={triggerPrintLabReport}
+      />
+
       {/* Print Sheet (Visible only in @media print) */}
-      {printSpecimenConfig ? (
+      {printLabReportConfig ? (
+        <PrintableLabReport config={printLabReportConfig} clinicSettings={clinicSettings} />
+      ) : printSpecimenConfig ? (
         <PrintableSpecimenLabel config={printSpecimenConfig} clinicSettings={clinicSettings} />
       ) : printCardConfig ? (
         <PrintableAppointmentCard config={printCardConfig} clinicSettings={clinicSettings} />
+      ) : printManual || activeTab === 'manual' ? (
+        <PrintableFacilityManual clinicSettings={clinicSettings} />
       ) : (
         activeTab !== 'analytics' && (
           <PrintableA4Form data={printData ?? formData} clinicSettings={clinicSettings} />

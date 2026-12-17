@@ -3,11 +3,13 @@ import {
   AlertTriangle,
   Calendar,
   CheckCircle2,
+  ClipboardList,
   Clock,
   CreditCard,
   Download,
   FilePlus2,
   FileSpreadsheet,
+  FileText,
   FlaskConical,
   Lock,
   MessageSquare,
@@ -33,6 +35,7 @@ import {
   getDaysSinceIsoDate,
 } from '../utils/thaiValidation';
 import { LabResultModal } from './LabResultModal';
+import type { LabReportMode } from './PrintableLabReport';
 import { SmsReminderModal, type SmsReminderTarget } from './SmsReminderModal';
 
 interface StaffRegistryProps {
@@ -45,6 +48,11 @@ interface StaffRegistryProps {
   onEditRecord: (record: ScreeningRecord) => void;
   onPrintRecord: (record: ScreeningRecord) => void;
   onPrintAppointmentCard: (record: ScreeningRecord) => void;
+  onOpenLabReport: (
+    mode: LabReportMode,
+    record: ScreeningRecord | undefined,
+    scopedRecords: ScreeningRecord[],
+  ) => void;
   onUpdateLabResult: (
     recordId: string,
     payload: {
@@ -173,6 +181,7 @@ export function StaffRegistry({
   onEditRecord,
   onPrintRecord,
   onPrintAppointmentCard,
+  onOpenLabReport,
   onUpdateLabResult,
   onDeleteRecord,
   onGoToNewForm,
@@ -298,6 +307,15 @@ export function StaffRegistry({
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>รีเฟรช</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredRecords.length === 0}
+              onClick={() => onOpenLabReport('weekly', undefined, filteredRecords)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <ClipboardList className="w-3.5 h-3.5" />
+              <span>พิมพ์รายงานผลแล็บ ({filteredRecords.length})</span>
             </button>
             <button
               type="button"
@@ -767,6 +785,14 @@ export function StaffRegistry({
                               title="พิมพ์ใบฟอร์ม A4"
                             >
                               <Printer className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onOpenLabReport('individual', rec, filteredRecords)}
+                              className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
+                              title="พิมพ์รายงานผลแล็บรายบุคคล"
+                            >
+                              <FileText className="w-4 h-4" />
                             </button>
                             {isAdmin && (
                               <button
