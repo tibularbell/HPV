@@ -31,10 +31,12 @@ import {
   formatThaiDate,
   formatThaiDateLong,
   formatThaiNationalId,
+  getLocalTodayIsoDate,
   validateThaiNationalIdChecksum,
 } from '../utils/thaiValidation';
 import { SignaturePad } from './SignaturePad';
 import { SmsReminderModal } from './SmsReminderModal';
+import { ThaiDateInput } from './ThaiDateInput';
 
 interface ScreeningFormProps {
   formData: ScreeningFormData;
@@ -340,17 +342,17 @@ export function ScreeningForm({
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              1. วันที่เก็บตัวอย่าง
+              1. วันที่เก็บตัวอย่าง (วัน เดือน ปี พ.ศ.)
             </label>
-            <input
-              type="date"
+            <ThaiDateInput
               value={formData.collectionDate}
               disabled={staffFieldsLocked}
-              onChange={(e) => updateField('collectionDate', e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              showTodayButton
+              onChange={(iso) => updateField('collectionDate', iso)}
+              ariaLabel="วันที่เก็บตัวอย่าง"
             />
           </div>
 
@@ -371,14 +373,14 @@ export function ScreeningForm({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              วันที่ Authen
+              วันที่ Authen (วัน เดือน ปี พ.ศ.)
             </label>
-            <input
-              type="date"
+            <ThaiDateInput
               value={formData.authenDate}
               disabled={staffFieldsLocked}
-              onChange={(e) => updateField('authenDate', e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              showTodayButton
+              onChange={(iso) => updateField('authenDate', iso)}
+              ariaLabel="วันที่ Authen"
             />
           </div>
 
@@ -479,7 +481,7 @@ export function ScreeningForm({
                     labResultDate:
                       opt.id === 'pending'
                         ? ''
-                        : formData.labResultDate || new Date().toISOString().slice(0, 10),
+                        : formData.labResultDate || getLocalTodayIsoDate(),
                   });
                 }}
                 className={`px-3 py-2 text-xs font-semibold rounded-lg border text-left transition-colors disabled:opacity-55 disabled:cursor-not-allowed ${
@@ -527,20 +529,20 @@ export function ScreeningForm({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-            <div className="sm:col-span-4">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+            <div className="lg:col-span-5">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                วันที่รายงานผลแล็บ
+                วันที่รายงานผลแล็บ (วัน เดือน ปี พ.ศ.)
               </label>
-              <input
-                type="date"
+              <ThaiDateInput
                 disabled={staffFieldsLocked || formData.labResultStatus === 'pending'}
                 value={formData.labResultDate}
-                onChange={(e) => updateField('labResultDate', e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                showTodayButton
+                onChange={(iso) => updateField('labResultDate', iso)}
+                ariaLabel="วันที่รายงานผลแล็บ"
               />
             </div>
-            <div className="sm:col-span-8">
+            <div className="lg:col-span-7">
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 หมายเหตุผลแล็บ / แนวทางส่งต่อ
               </label>
@@ -655,13 +657,13 @@ export function ScreeningForm({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label className="block text-sm font-medium text-slate-800 mb-1">
-              10. วัน/เดือน/ปี เกิด <span className="text-red-600">*</span>
+              10. วัน/เดือน/ปี เกิด (พ.ศ.) <span className="text-red-600">*</span>
             </label>
-            <input
-              type="date"
+            <ThaiDateInput
               value={formData.birthDate}
-              onChange={(e) => handleBirthDateChange(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+              onChange={handleBirthDateChange}
+              maxYearBE={new Date().getFullYear() + 543}
+              ariaLabel="วันเดือนปีเกิด"
             />
           </div>
           <div>

@@ -48,11 +48,12 @@ import {
   type StaffMember,
 } from './types/screening';
 import type { ParsedBackupPreview } from './utils/jsonBackup';
+import { getLocalTodayIsoDate } from './utils/thaiValidation';
 
 type ActiveTab = 'form' | 'registry' | 'analytics' | 'settings' | 'manual';
 
 function createEmptyFormData(defaultClinicName = ''): ScreeningFormData {
-  const todayIso = new Date().toISOString().slice(0, 10);
+  const todayIso = getLocalTodayIsoDate();
   return {
     collectionMethod: 'staff',
     collectionDate: todayIso,

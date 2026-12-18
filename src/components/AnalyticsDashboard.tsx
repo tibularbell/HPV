@@ -187,6 +187,71 @@ export function AnalyticsDashboard({
 
     const coreTarget30To59Count = scopedRecords.filter((r) => r.age >= 30 && r.age <= 59).length;
 
+    const labNegative = scopedRecords.filter((r) => r.labResultStatus === 'negative').length;
+    const labPositiveRows = scopedRecords.filter((r) => r.labResultStatus === 'positive');
+    const labPositive = labPositiveRows.length;
+    const labPositive16Or18 = labPositiveRows.filter((r) => /(16|18)/.test(r.hpvGenotype)).length;
+    const labPositiveOther = labPositive - labPositive16Or18;
+    const labPending = scopedRecords.filter((r) => r.labResultStatus === 'pending').length;
+    const labUnsatisfactory = scopedRecords.filter(
+      (r) => r.labResultStatus === 'unsatisfactory',
+    ).length;
+
+    const labResultData = [
+      {
+        id: 'negative',
+        name: 'Negative (ไม่พบเชื้อ)',
+        value: labNegative,
+        pct: total > 0 ? Number(((labNegative / total) * 100).toFixed(1)) : 0,
+        color: '#16a34a',
+        swatchClass: 'bg-emerald-600',
+        textClass: 'text-emerald-700',
+        detail: 'นัดตรวจคัดกรองซ้ำตามรอบปกติ',
+      },
+      {
+        id: 'positive',
+        name: 'Positive (พบเชื้อ HPV)',
+        value: labPositive,
+        pct: total > 0 ? Number(((labPositive / total) * 100).toFixed(1)) : 0,
+        color: '#dc2626',
+        swatchClass: 'bg-rose-600',
+        textClass: 'text-rose-700',
+        detail:
+          labPositive > 0
+            ? `สายพันธุ์ 16/18: ${labPositive16Or18} ราย · สายพันธุ์อื่นๆ: ${labPositiveOther} ราย`
+            : 'ต้องติดตามผลและส่งต่อส่องกล้อง/ตรวจซ้ำ',
+      },
+      {
+        id: 'pending',
+        name: 'Pending (รอผลตรวจ)',
+        value: labPending,
+        pct: total > 0 ? Number(((labPending / total) * 100).toFixed(1)) : 0,
+        color: '#d97706',
+        swatchClass: 'bg-amber-600',
+        textClass: 'text-amber-700',
+        detail: 'อยู่ระหว่างรอผลวิเคราะห์จากห้องปฏิบัติการ',
+      },
+      ...(labUnsatisfactory > 0
+        ? [
+            {
+              id: 'unsatisfactory',
+              name: 'สิ่งส่งตรวจไม่เหมาะสม (เก็บใหม่)',
+              value: labUnsatisfactory,
+              pct: total > 0 ? Number(((labUnsatisfactory / total) * 100).toFixed(1)) : 0,
+              color: '#64748b',
+              swatchClass: 'bg-slate-500',
+              textClass: 'text-slate-700',
+              detail: 'ติดต่อผู้รับบริการนัดเก็บสิ่งส่งตรวจซ้ำ',
+            },
+          ]
+        : []),
+    ];
+
+    const labCompletedForRate = labNegative + labPositive;
+    const labReportedTotal = labCompletedForRate + labUnsatisfactory;
+    const labPositivityRate =
+      labCompletedForRate > 0 ? ((labPositive / labCompletedForRate) * 100).toFixed(1) : '0.0';
+
     return {
       total,
       staffCount,
@@ -202,6 +267,9 @@ export function AnalyticsDashboard({
       coreTarget30To59Count,
       priorScreeningData,
       statusPipelineData,
+      labResultData,
+      labReportedTotal,
+      labPositivityRate,
     };
   }, [scopedRecords]);
 
@@ -752,6 +820,80 @@ export function AnalyticsDashboard({
                           width: `${Math.min(100, item.pct)}%`,
                           backgroundColor: item.color,
                         }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+
+          {/* Chart 6 (Full Width): HPV DNA Lab Result Proportion Pie Chart */}
+          <section className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6 space-y-5 print-avoid-break print:border-slate-300">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold text-slate-900">
+                  สัดส่วนผลการตรวจแล็บ HPV DNA Test (Negative, Positive, Pending)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  ออกผลตรวจแล้ว {analytics.labReportedTotal} จาก {analytics.total} ราย ·
+                  อัตราพบเชื้อ (Positivity Rate) {analytics.labPositivityRate}% ของผลที่ออกแล้ว
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div className="lg:col-span-6 h-[270px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={analytics.labResultData.filter((d) => d.value > 0)}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={58}
+                      outerRadius={98}
+                      paddingAngle={2}
+                    >
+                      {analytics.labResultData
+                        .filter((d) => d.value > 0)
+                        .map((entry) => (
+                          <Cell key={entry.id} fill={entry.color} />
+                        ))}
+                    </Pie>
+                    <Tooltip content={<ChartTooltip total={analytics.total} />} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="lg:col-span-6 space-y-2.5">
+                {analytics.labResultData.map((item) => (
+                  <div
+                    key={item.id}
+                    className="border border-slate-200 rounded-lg px-4 py-3 bg-slate-50/40 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`w-2.5 h-2.5 rounded-sm shrink-0 ${item.swatchClass}`} />
+                        <span className={`text-xs font-semibold ${item.textClass}`}>
+                          {item.name}
+                        </span>
+                      </div>
+                      <div className="font-mono-tabular text-sm font-bold text-slate-900 whitespace-nowrap shrink-0">
+                        {item.value} ราย{' '}
+                        <span className="text-xs text-slate-500 font-normal">
+                          ({item.pct.toFixed(1)}%)
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="text-[11px] text-slate-500">{item.detail}</div>
+
+                    <div className="w-full h-1.5 bg-slate-200 rounded-full overflow-hidden">
+                      <div
+                        className={`h-full rounded-full transition-all duration-300 ${item.swatchClass}`}
+                        style={{ width: `${Math.min(100, item.pct)}%` }}
                       />
                     </div>
                   </div>

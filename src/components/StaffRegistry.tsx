@@ -37,6 +37,7 @@ import {
 import { LabResultModal } from './LabResultModal';
 import type { LabReportMode } from './PrintableLabReport';
 import { SmsReminderModal, type SmsReminderTarget } from './SmsReminderModal';
+import { ThaiDateInput } from './ThaiDateInput';
 
 interface StaffRegistryProps {
   currentUser: User | null;
@@ -539,25 +540,21 @@ export function StaffRegistry({
 
             <div className="flex items-center gap-2">
               <label className="text-xs text-slate-500 whitespace-nowrap">ตั้งแต่</label>
-              <input
-                type="date"
-                aria-label="วันที่เริ่มต้น"
+              <ThaiDateInput
+                compact
                 value={startDate}
-                max={endDate || undefined}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                onChange={setStartDate}
+                ariaLabel="วันที่เริ่มต้น"
               />
             </div>
 
             <div className="flex items-center gap-2">
               <label className="text-xs text-slate-500 whitespace-nowrap">ถึง</label>
-              <input
-                type="date"
-                aria-label="วันที่สิ้นสุด"
+              <ThaiDateInput
+                compact
                 value={endDate}
-                min={startDate || undefined}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="px-2.5 py-1.5 text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                onChange={setEndDate}
+                ariaLabel="วันที่สิ้นสุด"
               />
             </div>
 

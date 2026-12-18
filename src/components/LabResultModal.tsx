@@ -6,6 +6,7 @@ import {
   type ScreeningRecord,
 } from '../types/screening';
 import { formatThaiNationalId, getLocalTodayIsoDate } from '../utils/thaiValidation';
+import { ThaiDateInput } from './ThaiDateInput';
 
 interface LabResultModalProps {
   isOpen: boolean;
@@ -222,15 +223,15 @@ export function LabResultModal({ isOpen, record, onClose, onSave }: LabResultMod
 
           {/* Lab Result Date */}
           {labResultStatus !== 'pending' && (
-            <div>
+            <div className="max-w-sm">
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                วันที่รายงานผลแล็บ
+                วันที่รายงานผลแล็บ (วัน เดือน ปี พ.ศ.)
               </label>
-              <input
-                type="date"
+              <ThaiDateInput
                 value={labResultDate}
-                onChange={(e) => setLabResultDate(e.target.value)}
-                className="w-full sm:w-56 px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                showTodayButton
+                onChange={setLabResultDate}
+                ariaLabel="วันที่รายงานผลแล็บ"
               />
             </div>
           )}
