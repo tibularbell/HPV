@@ -1,5 +1,5 @@
 import type { User } from 'firebase/auth';
-import { BarChart3, FilePlus2, Lock, Printer, RefreshCw } from 'lucide-react';
+import { BarChart3, Download, FilePlus2, FileSpreadsheet, Lock, Printer, RefreshCw } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   Bar,
@@ -15,6 +15,7 @@ import {
   YAxis,
 } from 'recharts';
 import type { ScreeningRecord } from '../types/screening';
+import { exportScreeningsToCsv, exportScreeningsToExcel } from '../utils/csvExport';
 
 interface AnalyticsDashboardProps {
   currentUser: User | null;
@@ -371,6 +372,26 @@ export function AnalyticsDashboard({
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>รีเฟรช</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoading || scopedRecords.length === 0}
+              onClick={() => exportScreeningsToCsv(scopedRecords)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>ส่งออก CSV ({scopedRecords.length})</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={isLoading || scopedRecords.length === 0}
+              onClick={() => exportScreeningsToExcel(scopedRecords)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <span>ส่งออก Excel ({scopedRecords.length})</span>
             </button>
 
             <button
