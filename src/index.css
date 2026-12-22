@@ -56,6 +56,11 @@
     page-break-inside: avoid;
   }
 
+  .print-page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+
   .print-only-sheet {
     display: block !important;
     box-sizing: border-box;

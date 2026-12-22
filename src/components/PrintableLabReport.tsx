@@ -1,3 +1,4 @@
+import { QRCodeSVG } from 'qrcode.react';
 import type { ClinicSettings, ScreeningRecord } from '../types/screening';
 import {
   calculateHpvFollowUpSchedule,
@@ -6,8 +7,9 @@ import {
   formatThaiNationalId,
   getDaysSinceIsoDate,
 } from '../utils/thaiValidation';
+import { buildDefaultSpecimenId } from './PrintableSpecimenLabel';
 
-export type LabReportMode = 'individual' | 'weekly';
+export type LabReportMode = 'individual' | 'batch_individual' | 'weekly';
 
 export interface LabReportConfig {
   mode: LabReportMode;
@@ -136,178 +138,341 @@ function getClinicalFollowUpGuidance(rec: ScreeningRecord): string {
     if (/(16|18)/.test(rec.hpvGenotype)) {
       return 'ตรวจพบเชื้อ HPV สายพันธุ์ความเสี่ยงสูง (16/18) แนะนำส่งต่อพบสูตินรีแพทย์เพื่อส่องกล้องปากมดลูก (Colposcopy)';
     }
-    return 'ตรวจพบเชื้อ High-Risk HPV (Non-16/18) แนะนำตรวจเซลล์วิทยา (Liquid-based Cytology) หรือติดตามใกล้ชิดใน 1 ปีตามแนวทางเวชปฏิบัติ';
+    return 'ตรวจพบเชื้อ High-Risk HPV (Non-16/18) แนะนำตรวจเซลล์วิทยา (Liquid-based Cytology) หรือติดตามใกล้ชิดภายใน 1 ปี ตามแนวทางเวชปฏิบัติ';
   }
   if (rec.labResultStatus === 'negative') {
-    return 'ไม่พบเชื้อ HPV ความเสี่ยงสูง แนะนำตรวจคัดกรองมะเร็งปากมดลูกซ้ำทุก 5 ปี';
+    return 'ไม่พบเชื้อ HPV ชนิดความเสี่ยงสูง (14 High-Risk Genotypes) แนะนำตรวจคัดกรองมะเร็งปากมดลูกซ้ำตามรอบปกติทุก 5 ปี';
   }
   if (rec.labResultStatus === 'unsatisfactory') {
-    return 'สิ่งส่งตรวจไม่เพียงพอต่อการวิเคราะห์ กรุณาติดต่อผู้รับบริการเพื่อนัดเก็บสิ่งส่งตรวจใหม่อีกครั้ง';
+    return 'สิ่งส่งตรวจไม่เพียงพอหรือมีข้อจำกัดต่อการวิเคราะห์ กรุณาติดต่อสถานพยาบาลเพื่อนัดเก็บสิ่งส่งตรวจใหม่อีกครั้ง';
   }
-  return 'อยู่ระหว่างรอผลการตรวจวิเคราะห์จากห้องปฏิบัติการ';
+  return 'อยู่ระหว่างรอผลการตรวจวิเคราะห์จากห้องปฏิบัติการ กรุณาติดตามผลกับเจ้าหน้าที่ตามวันนัดแจ้งผล';
 }
 
-export function LabReportView({
-  config,
+function OfficialPatientLabReportSheet({
+  rec,
   clinicSettings,
+  printedBy,
+  pageIndex,
+  totalPages,
 }: {
-  config: LabReportConfig;
+  rec: ScreeningRecord;
   clinicSettings: ClinicSettings;
+  printedBy: string;
+  pageIndex?: number;
+  totalPages?: number;
 }) {
   const clinicDisplay =
-    (config.record?.clinicName || clinicSettings.clinicName) || 'สถานพยาบาลคัดกรอง HPV DNA';
+    rec.clinicName || clinicSettings.clinicName || 'สถานพยาบาลคัดกรอง HPV DNA';
+  const specimenId = buildDefaultSpecimenId(rec);
 
-  if (config.mode === 'individual' && config.record) {
-    const rec = config.record;
-    const schedule = calculateHpvFollowUpSchedule({
-      collectionDate: rec.collectionDate || toLocalIsoDate(rec.createdAtMs),
-      collectionMethod: rec.collectionMethod,
-      highRiskAge15To29: rec.highRiskAge15To29,
-    });
-    const recommendedYears: 1 | 5 =
-      rec.labResultStatus === 'positive' || rec.highRiskAge15To29 ? 1 : 5;
-    const nextIso =
-      recommendedYears === 1 ? schedule.nextScreening1YearIso : schedule.nextScreening5YearIso;
+  const schedule = calculateHpvFollowUpSchedule({
+    collectionDate: rec.collectionDate || toLocalIsoDate(rec.createdAtMs),
+    collectionMethod: rec.collectionMethod,
+    highRiskAge15To29: rec.highRiskAge15To29,
+  });
+  const recommendedYears: 1 | 5 =
+    rec.labResultStatus === 'positive' || rec.highRiskAge15To29 ? 1 : 5;
+  const nextIso =
+    recommendedYears === 1 ? schedule.nextScreening1YearIso : schedule.nextScreening5YearIso;
 
-    const resultBorderClass =
-      rec.labResultStatus === 'positive'
-        ? 'border-2 border-rose-800 bg-rose-50/40'
-        : rec.labResultStatus === 'negative'
-          ? 'border-2 border-emerald-800 bg-emerald-50/40'
-          : rec.labResultStatus === 'unsatisfactory'
-            ? 'border-2 border-amber-800 bg-amber-50/40'
-            : 'border-2 border-slate-800 bg-slate-50';
+  const resultBorderClass =
+    rec.labResultStatus === 'positive'
+      ? 'border-2 border-rose-800 bg-rose-50/40'
+      : rec.labResultStatus === 'negative'
+        ? 'border-2 border-emerald-800 bg-emerald-50/40'
+        : rec.labResultStatus === 'unsatisfactory'
+          ? 'border-2 border-amber-800 bg-amber-50/40'
+          : 'border-2 border-slate-800 bg-slate-50';
 
-    return (
-      <div className="bg-white text-black space-y-4">
-        {/* Formal Header */}
-        <div className="border-b-2 border-black pb-3 flex items-start justify-between gap-4">
-          <div>
-            <div className="text-[13pt] font-bold">{clinicDisplay}</div>
-            <h1 className="text-[14pt] font-bold mt-0.5">
-              ใบรายงานผลการตรวจคัดกรองมะเร็งปากมดลูกด้วยวิธี HPV DNA Test
-            </h1>
-            <p className="text-[9pt] text-slate-700 mt-0.5">
-              เอกสารรายงานผลตรวจทางห้องปฏิบัติการรายบุคคล (Individual HPV DNA Lab Report)
-            </p>
+  const resultBadgeText =
+    rec.labResultStatus === 'negative'
+      ? 'NORMAL / NEGATIVE'
+      : rec.labResultStatus === 'positive'
+        ? 'ABNORMAL / POSITIVE'
+        : rec.labResultStatus === 'unsatisfactory'
+          ? 'UNSATISFACTORY'
+          : 'PENDING';
+
+  const qrVerifyPayload = JSON.stringify({
+    doc: 'HPV-DNA-LAB-REPORT',
+    clinic: clinicDisplay,
+    specimenId,
+    hn: rec.hn || '-',
+    authen: rec.authenCode || '-',
+    patient: rec.fullName,
+    result: rec.labResultStatus,
+    genotype: rec.hpvGenotype || '',
+    reportDate: rec.labResultDate || '',
+  });
+
+  const printedAtLabel = new Date().toLocaleString('th-TH', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+
+  return (
+    <div className="bg-white text-black space-y-3.5">
+      {/* Official Header */}
+      <div className="border-b-2 border-black pb-2.5 flex items-start justify-between gap-4">
+        <div>
+          <div className="text-[8.5pt] font-semibold tracking-wide text-slate-700">
+            เอกสารรายงานผลการตรวจทางห้องปฏิบัติการอย่างเป็นทางการ · สำหรับผู้รับบริการ
           </div>
-          <div className="text-right text-[8.5pt] font-mono shrink-0">
-            <div>HN: {rec.hn || '-'}</div>
-            <div>Authen: {rec.authenCode || '-'}</div>
-            <div>แบบฟอร์ม V.160923</div>
-          </div>
+          <div className="text-[13.5pt] font-bold mt-0.5">{clinicDisplay}</div>
+          <h1 className="text-[14pt] font-bold leading-snug">
+            ใบรายงานผลการตรวจคัดกรองมะเร็งปากมดลูกด้วยวิธี HPV DNA Test
+          </h1>
+          <p className="text-[8.5pt] text-slate-700 mt-0.5">
+            Official Cervical Cancer Screening Laboratory Report (V.160923)
+          </p>
         </div>
 
-        {/* Patient Metadata Table */}
-        <div className="border border-black rounded p-3 text-[10pt] space-y-1.5">
+        <div className="text-right text-[8pt] font-mono border border-black rounded px-2.5 py-1.5 shrink-0 bg-slate-50/70 space-y-0.5">
+          <div>
+            <span className="font-sans font-bold">เลขสิ่งส่งตรวจ: </span>
+            <span>{specimenId}</span>
+          </div>
+          <div>
+            <span className="font-sans font-bold">HN: </span>
+            <span>{rec.hn || '-'}</span>
+          </div>
+          <div>
+            <span className="font-sans font-bold">Authen: </span>
+            <span>{rec.authenCode || '-'}</span>
+          </div>
+          {typeof pageIndex === 'number' && typeof totalPages === 'number' && totalPages > 1 && (
+            <div className="font-sans text-[7.5pt] text-slate-600 pt-0.5 border-t border-slate-300">
+              ชุดที่ {pageIndex + 1} / {totalPages}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Patient & Specimen Information */}
+      <div className="border border-black rounded overflow-hidden text-[9.5pt]">
+        <div className="bg-slate-100 border-b border-black px-3 py-1 font-bold text-[9pt]">
+          1. ข้อมูลผู้รับบริการและรายละเอียดสิ่งส่งตรวจ (Patient &amp; Specimen Information)
+        </div>
+        <div className="p-3 space-y-1.5">
           <div className="grid grid-cols-12 gap-2">
             <div className="col-span-7">
               <span className="font-bold">ชื่อ-นามสกุล: </span>
-              <span>{rec.fullName}</span>
+              <span className="font-semibold">{rec.fullName}</span>
             </div>
             <div className="col-span-5 text-right font-mono">
-              <span className="font-bold font-sans">เลขบัตรประชาชน: </span>
+              <span className="font-bold font-sans">เลขประจำตัวประชาชน: </span>
               <span>{formatThaiNationalId(rec.nationalId)}</span>
             </div>
           </div>
+
           <div className="grid grid-cols-12 gap-2">
             <div className="col-span-4">
+              <span className="font-bold">วันเดือนปีเกิด: </span>
+              <span>{rec.birthDate ? formatThaiDate(rec.birthDate) : '-'}</span>
+            </div>
+            <div className="col-span-3">
               <span className="font-bold">อายุ: </span>
               <span>{rec.age} ปี</span>
             </div>
-            <div className="col-span-4">
-              <span className="font-bold">วันเกิด: </span>
-              <span>{formatThaiDate(rec.birthDate) || '-'}</span>
-            </div>
-            <div className="col-span-4 text-right font-mono">
-              <span className="font-bold font-sans">โทร: </span>
+            <div className="col-span-5 text-right font-mono">
+              <span className="font-bold font-sans">เบอร์โทรศัพท์: </span>
               <span>{rec.phone || '-'}</span>
             </div>
           </div>
-          <div className="grid grid-cols-12 gap-2 pt-1 border-t border-slate-300">
+
+          {rec.address && (
+            <div>
+              <span className="font-bold">ที่อยู่: </span>
+              <span>{rec.address}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-12 gap-2 pt-1.5 border-t border-slate-300">
             <div className="col-span-6">
               <span className="font-bold">วันที่เก็บตัวอย่าง: </span>
               <span>{formatThaiDateLong(schedule.baseDateIso)}</span>
             </div>
             <div className="col-span-6 text-right">
-              <span className="font-bold">วิธีเก็บสิ่งส่งตรวจ: </span>
+              <span className="font-bold">วิธีการเก็บสิ่งส่งตรวจ: </span>
               <span>
                 {rec.collectionMethod === 'self'
-                  ? 'เก็บด้วยตนเอง (Self-sampling)'
+                  ? 'เก็บด้วยตนเอง (HPV Self-sampling)'
                   : 'เก็บโดยเจ้าหน้าที่'}
               </span>
             </div>
           </div>
-        </div>
 
-        {/* Highlighted Lab Result Box */}
-        <div className={`rounded p-4 space-y-2.5 ${resultBorderClass}`}>
-          <div className="flex items-center justify-between gap-2 border-b border-slate-400 pb-2">
-            <span className="text-[10.5pt] font-bold">ผลการตรวจวิเคราะห์ HPV DNA Test</span>
-            <span className="text-[9pt] font-mono">
-              วันที่รายงานผล:{' '}
-              {rec.labResultDate ? formatThaiDateLong(rec.labResultDate) : 'ยังไม่ระบุวันที่ออกผล'}
-            </span>
-          </div>
-
-          <div className="text-[15pt] font-bold tracking-tight">
-            {rec.labResultStatus === 'negative' && 'NEGATIVE — ไม่พบเชื้อ HPV ความเสี่ยงสูง'}
-            {rec.labResultStatus === 'positive' && 'POSITIVE — ตรวจพบเชื้อ HPV ความเสี่ยงสูง'}
-            {rec.labResultStatus === 'unsatisfactory' &&
-              'UNSATISFACTORY — สิ่งส่งตรวจไม่เหมาะสมต่อการวิเคราะห์'}
-            {rec.labResultStatus === 'pending' && 'PENDING — อยู่ระหว่างรอผลการตรวจจากห้องปฏิบัติการ'}
-          </div>
-
-          {rec.labResultStatus === 'positive' && (
-            <div className="text-[11pt] font-bold border border-rose-800 bg-white rounded px-3 py-2 inline-block">
-              สายพันธุ์ที่ตรวจพบ (Genotype): {rec.hpvGenotype || 'ไม่ระบุสายพันธุ์'}
+          <div className="grid grid-cols-12 gap-2">
+            <div className="col-span-8">
+              <span className="font-bold">วิธีวิเคราะห์ทางห้องปฏิบัติการ: </span>
+              <span>HPV DNA Test (High-Risk 14 Genotypes: 16, 18 &amp; Non-16/18)</span>
             </div>
-          )}
-
-          <div className="text-[9.5pt] leading-relaxed pt-1">
-            <span className="font-bold">คำแนะนำ / แนวทางการติดตามดูแล: </span>
-            <span>{getClinicalFollowUpGuidance(rec)}</span>
-          </div>
-        </div>
-
-        {/* Follow-up Summary */}
-        {rec.labResultStatus !== 'unsatisfactory' && (
-          <div className="border border-slate-400 rounded p-3 text-[9.5pt] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <span className="font-bold">กำหนดนัดตรวจคัดกรอง / ติดตามครั้งถัดไป: </span>
-              <span>
-                {rec.labResultStatus === 'positive' && /(16|18)/.test(rec.hpvGenotype)
-                  ? 'นัดส่งต่อส่องกล้อง Colposcopy โดยเร็ว'
-                  : `${formatThaiDateLong(nextIso)} (${formatThaiDate(nextIso)} · รอบ ${recommendedYears} ปี)`}
+            <div className="col-span-4 text-right">
+              <span className="font-bold">วันที่รายงานผล: </span>
+              <span className="font-mono">
+                {rec.labResultDate ? formatThaiDate(rec.labResultDate) : 'รอระบุ'}
               </span>
             </div>
-            <div className="text-[8.5pt] text-slate-600">
-              {rec.highRiskAge15To29 ? 'กลุ่มเสี่ยงสูง 15–29 ปี' : 'เกณฑ์คัดกรองมาตรฐาน'}
-            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Highlighted Official Lab Result Box */}
+      <div className={`rounded p-3.5 space-y-2.5 ${resultBorderClass}`}>
+        <div className="flex items-center justify-between gap-2 border-b border-slate-400 pb-1.5">
+          <span className="text-[10pt] font-bold">
+            2. ผลการตรวจวิเคราะห์ทางห้องปฏิบัติการ (Laboratory Examination Result)
+          </span>
+          <span className="text-[8.5pt] font-mono font-bold px-2 py-0.5 border border-black rounded bg-white">
+            {resultBadgeText}
+          </span>
+        </div>
+
+        <div className="text-[14pt] font-bold tracking-tight">
+          {rec.labResultStatus === 'negative' && 'NEGATIVE — ไม่พบเชื้อ HPV ชนิดความเสี่ยงสูง'}
+          {rec.labResultStatus === 'positive' && 'POSITIVE — ตรวจพบเชื้อ HPV ชนิดความเสี่ยงสูง'}
+          {rec.labResultStatus === 'unsatisfactory' &&
+            'UNSATISFACTORY — สิ่งส่งตรวจไม่เหมาะสมต่อการวิเคราะห์'}
+          {rec.labResultStatus === 'pending' && 'PENDING — อยู่ระหว่างรอผลการตรวจจากห้องปฏิบัติการ'}
+        </div>
+
+        {rec.labResultStatus === 'positive' && (
+          <div className="text-[10.5pt] font-bold border border-rose-800 bg-white rounded px-3 py-1.5 inline-block">
+            สายพันธุ์ที่ตรวจพบ (Genotype): {rec.hpvGenotype || 'High-Risk HPV (ไม่ระบุสายพันธุ์)'}
           </div>
         )}
 
-        {/* Signatures & Footer */}
-        <div className="pt-8 grid grid-cols-2 gap-8 text-[9.5pt]">
-          <div className="text-center space-y-1">
-            <div>ลงชื่อ .......................................................</div>
-            <div>({rec.staffSignedName || 'เจ้าหน้าที่คัดกรอง / ผู้รายงานผล'})</div>
-            <div className="text-[8pt] text-slate-600">ผู้ตรวจสอบและรายงานผล</div>
+        <div className="text-[9.5pt] leading-relaxed bg-white/80 border border-slate-300 rounded p-2.5">
+          <span className="font-bold">คำแปลผลและคำแนะนำสำหรับผู้รับบริการ: </span>
+          <span>{getClinicalFollowUpGuidance(rec)}</span>
+        </div>
+      </div>
+
+      {/* Follow-up Summary */}
+      {rec.labResultStatus !== 'unsatisfactory' && (
+        <div className="border border-black rounded p-2.5 text-[9.5pt] flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span className="font-bold">กำหนดนัดตรวจคัดกรอง / ติดตามครั้งถัดไป: </span>
+            <span className="font-semibold">
+              {rec.labResultStatus === 'positive' && /(16|18)/.test(rec.hpvGenotype)
+                ? 'นัดส่งต่อพบสูตินรีแพทย์เพื่อส่องกล้อง Colposcopy โดยเร็ว'
+                : `${formatThaiDateLong(nextIso)} (${formatThaiDate(nextIso)} · รอบ ${recommendedYears} ปี)`}
+            </span>
           </div>
-          <div className="text-center space-y-1">
-            <div>ลงชื่อ .......................................................</div>
-            <div>({rec.fullName})</div>
-            <div className="text-[8pt] text-slate-600">ผู้รับบริการ / ผู้รับทราบผล</div>
+          <div className="text-[8.5pt] text-slate-700 font-medium">
+            {rec.highRiskAge15To29 ? 'กลุ่มเสี่ยงสูง 15–29 ปี' : 'เกณฑ์คัดกรองมาตรฐาน'}
           </div>
+        </div>
+      )}
+
+      {/* Signatures & Verification QR */}
+      <div className="pt-4 grid grid-cols-12 gap-4 items-end text-[9pt]">
+        <div className="col-span-2 flex flex-col items-center justify-center">
+          <div className="p-1.5 border border-slate-400 rounded bg-white">
+            <QRCodeSVG value={qrVerifyPayload} size={62} level="M" />
+          </div>
+          <span className="text-[7pt] font-mono text-slate-600 mt-1">Verify Result</span>
         </div>
 
-        <div className="pt-3 border-t border-slate-300 flex justify-between text-[8pt] text-slate-600">
-          <span>ผู้พิมพ์รายงาน: {config.printedBy}</span>
-          <span>
-            พิมพ์เมื่อ{' '}
-            {new Date().toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' })}
-          </span>
+        <div className="col-span-5 text-center space-y-1">
+          <div>ลงชื่อ .......................................................</div>
+          <div>({rec.staffSignedName || 'เจ้าหน้าที่คัดกรอง / ผู้รายงานผล'})</div>
+          <div className="text-[7.5pt] text-slate-600">ผู้ตรวจสอบและรายงานผล · วันที่ ....../....../......</div>
         </div>
+
+        <div className="col-span-5 text-center space-y-1">
+          <div>ลงชื่อ .......................................................</div>
+          <div>({rec.fullName})</div>
+          <div className="text-[7.5pt] text-slate-600">ผู้รับบริการ / ผู้รับทราบผล · วันที่ ....../....../......</div>
+        </div>
+      </div>
+
+      <div className="pt-2 border-t border-slate-300 flex flex-wrap justify-between gap-2 text-[7.5pt] text-slate-600">
+        <span>
+          ผู้จัดทำเอกสาร: {printedBy} · กรุณานำใบรายงานผลฉบับนี้มาแสดงเมื่อมารับการตรวจติดตามครั้งถัดไป
+        </span>
+        <span>พิมพ์เมื่อ {printedAtLabel}</span>
+      </div>
+    </div>
+  );
+}
+
+export function LabReportView({
+  config,
+  clinicSettings,
+  previewOnly = false,
+}: {
+  config: LabReportConfig;
+  clinicSettings: ClinicSettings;
+  previewOnly?: boolean;
+}) {
+  const clinicDisplay =
+    config.record?.clinicName || clinicSettings.clinicName || 'สถานพยาบาลคัดกรอง HPV DNA';
+
+  if (config.mode === 'individual' && config.record) {
+    return (
+      <OfficialPatientLabReportSheet
+        rec={config.record}
+        clinicSettings={clinicSettings}
+        printedBy={config.printedBy}
+      />
+    );
+  }
+
+  if (config.mode === 'batch_individual') {
+    const batch = config.records;
+    if (batch.length === 0) {
+      return (
+        <div className="p-6 text-center text-sm text-slate-600">
+          ไม่มีรายชื่อผู้รับบริการที่เลือกสำหรับพิมพ์ใบรายงานผลแบบกลุ่ม
+        </div>
+      );
+    }
+
+    if (previewOnly) {
+      return (
+        <div className="space-y-6">
+          {batch.map((rec, idx) => (
+            <div key={rec.id} className="space-y-2">
+              <div className="flex items-center justify-between text-xs font-medium text-slate-600 px-1">
+                <span>
+                  ใบรายงานผลที่ {idx + 1} / {batch.length} · {rec.fullName}
+                  {rec.hn ? ` (HN: ${rec.hn})` : ''}
+                </span>
+                <span className="font-mono">{getLabStatusText(rec)}</span>
+              </div>
+              <div className="bg-white border border-slate-300 shadow-sm p-6 sm:p-8">
+                <OfficialPatientLabReportSheet
+                  rec={rec}
+                  clinicSettings={clinicSettings}
+                  printedBy={config.printedBy}
+                  pageIndex={idx}
+                  totalPages={batch.length}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      );
+    }
+
+    return (
+      <div>
+        {batch.map((rec, idx) => (
+          <div
+            key={rec.id}
+            className={idx < batch.length - 1 ? 'print-page-break' : undefined}
+          >
+            <OfficialPatientLabReportSheet
+              rec={rec}
+              clinicSettings={clinicSettings}
+              printedBy={config.printedBy}
+              pageIndex={idx}
+              totalPages={batch.length}
+            />
+          </div>
+        ))}
       </div>
     );
   }

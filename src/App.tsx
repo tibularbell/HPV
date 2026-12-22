@@ -159,6 +159,7 @@ function AppContent() {
     mode: LabReportMode;
     record: ScreeningRecord | null;
     records: ScreeningRecord[];
+    selectedIds?: string[];
   } | null>(null);
   const [printLabReportConfig, setPrintLabReportConfig] = useState<LabReportConfig | null>(null);
   const [printManual, setPrintManual] = useState(false);
@@ -608,8 +609,13 @@ function AppContent() {
                 initialCodeType: 'both',
               })
             }
-            onOpenLabReport={(mode, record, scopedRecords) =>
-              setLabReportTarget({ mode, record: record ?? null, records: scopedRecords })
+            onOpenLabReport={(mode, record, scopedRecords, selectedIds) =>
+              setLabReportTarget({
+                mode,
+                record: record ?? null,
+                records: scopedRecords,
+                selectedIds,
+              })
             }
             onUpdateLabResult={handleUpdateLabResult}
             onDeleteRecord={handleDeleteRecord}
@@ -703,6 +709,7 @@ function AppContent() {
         isOpen={labReportTarget !== null}
         initialMode={labReportTarget?.mode ?? 'weekly'}
         initialRecord={labReportTarget?.record ?? null}
+        initialSelectedIds={labReportTarget?.selectedIds}
         records={labReportTarget?.records ?? records}
         clinicSettings={clinicSettings}
         printedBy={currentUser?.displayName || currentUser?.email || 'เจ้าหน้าที่คลินิก'}
