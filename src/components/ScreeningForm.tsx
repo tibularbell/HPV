@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
+  Barcode,
   CalendarClock,
   CheckCircle2,
   CreditCard,
@@ -50,7 +51,7 @@ interface ScreeningFormProps {
   onReset: () => void;
   onPrintPreview: () => void;
   onPrintAppointmentCard: (intervalYears: 1 | 5) => void;
-  onPrintSpecimenLabel: () => void;
+  onPrintSpecimenLabel: (preferredSize?: 'thermal_50x30' | 'sheet_860x1400') => void;
   onRequestStaffSignIn: () => void;
 }
 
@@ -205,11 +206,20 @@ export function ScreeningForm({
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={onPrintSpecimenLabel}
+              onClick={() => onPrintSpecimenLabel('thermal_50x30')}
               className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors whitespace-nowrap shrink-0"
             >
               <QrCode className="w-4 h-4" />
               <span>สติกเกอร์หลอดตรวจ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onPrintSpecimenLabel('sheet_860x1400')}
+              title="พิมพ์สติ๊กเกอร์สิ่งส่งตรวจ Barcode/QR บนกระดาษ 860×1400 mm."
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Barcode className="w-4 h-4 text-teal-700" />
+              <span>สติ๊กเกอร์ 860×1400 mm.</span>
             </button>
             <button
               type="button"
@@ -1168,11 +1178,20 @@ export function ScreeningForm({
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <button
               type="button"
-              onClick={onPrintSpecimenLabel}
+              onClick={() => onPrintSpecimenLabel('thermal_50x30')}
               className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
               <QrCode className="w-4 h-4" />
               <span>สติกเกอร์หลอดตรวจ</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => onPrintSpecimenLabel('sheet_860x1400')}
+              title="พิมพ์สติ๊กเกอร์สิ่งส่งตรวจ Barcode/QR บนกระดาษ 860×1400 mm."
+              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Barcode className="w-4 h-4" />
+              <span>สติ๊กเกอร์ 860×1400 mm.</span>
             </button>
 
             <button

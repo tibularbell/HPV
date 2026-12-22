@@ -1,6 +1,7 @@
 import type { User } from 'firebase/auth';
 import {
   AlertTriangle,
+  Barcode,
   Calendar,
   CheckCircle2,
   ClipboardList,
@@ -15,6 +16,7 @@ import {
   MessageSquare,
   Pencil,
   Printer,
+  QrCode,
   RefreshCw,
   Search,
   Trash2,
@@ -36,6 +38,7 @@ import {
 } from '../utils/thaiValidation';
 import { LabResultModal } from './LabResultModal';
 import type { LabReportMode } from './PrintableLabReport';
+import type { SpecimenLabelSize } from './PrintableSpecimenLabel';
 import { SmsReminderModal, type SmsReminderTarget } from './SmsReminderModal';
 import { ThaiDateInput } from './ThaiDateInput';
 
@@ -49,6 +52,8 @@ interface StaffRegistryProps {
   onEditRecord: (record: ScreeningRecord) => void;
   onPrintRecord: (record: ScreeningRecord) => void;
   onPrintAppointmentCard: (record: ScreeningRecord) => void;
+  onPrintSpecimenLabel: (record: ScreeningRecord, preferredSize?: SpecimenLabelSize) => void;
+  onPrintBatchSpecimenLabels: (scopedRecords: ScreeningRecord[]) => void;
   onOpenLabReport: (
     mode: LabReportMode,
     record: ScreeningRecord | undefined,
@@ -182,6 +187,8 @@ export function StaffRegistry({
   onEditRecord,
   onPrintRecord,
   onPrintAppointmentCard,
+  onPrintSpecimenLabel,
+  onPrintBatchSpecimenLabels,
   onOpenLabReport,
   onUpdateLabResult,
   onDeleteRecord,
@@ -317,6 +324,16 @@ export function StaffRegistry({
             >
               <ClipboardList className="w-3.5 h-3.5" />
               <span>พิมพ์รายงานผลแล็บ ({filteredRecords.length})</span>
+            </button>
+            <button
+              type="button"
+              disabled={filteredRecords.length === 0}
+              onClick={() => onPrintBatchSpecimenLabels(filteredRecords)}
+              title="พิมพ์สติ๊กเกอร์สิ่งส่งตรวจรวม Barcode/QR บนกระดาษ 860×1400 mm."
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-800 bg-slate-50 border border-slate-300 rounded-lg hover:bg-slate-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+            >
+              <Barcode className="w-3.5 h-3.5 text-teal-700" />
+              <span>สติ๊กเกอร์รวม 860×1400 ({filteredRecords.length})</span>
             </button>
             <button
               type="button"
@@ -766,6 +783,14 @@ export function StaffRegistry({
                               title="พิมพ์บัตรนัดหมาย (A5/พกพา)"
                             >
                               <CreditCard className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onPrintSpecimenLabel(rec, 'sheet_860x1400')}
+                              className="p-1.5 text-slate-600 hover:text-teal-700 hover:bg-teal-50 rounded-md transition-colors"
+                              title="พิมพ์สติ๊กเกอร์หลอดตรวจ Barcode/QR (860×1400 mm.)"
+                            >
+                              <QrCode className="w-4 h-4" />
                             </button>
                             <button
                               type="button"

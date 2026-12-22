@@ -9,7 +9,11 @@ import {
 } from '../utils/thaiValidation';
 
 export type SpecimenCodeType = 'qr' | 'barcode' | 'both';
-export type SpecimenLabelSize = 'thermal_50x25' | 'thermal_50x30' | 'a4_sheet';
+export type SpecimenLabelSize =
+  | 'thermal_50x25'
+  | 'thermal_50x30'
+  | 'a4_sheet'
+  | 'sheet_860x1400';
 export type SpecimenQrPayloadMode = 'id_only' | 'full_metadata';
 
 export interface SpecimenLabelConfig {
@@ -19,6 +23,7 @@ export interface SpecimenLabelConfig {
   labelSize: SpecimenLabelSize;
   qrPayloadMode: SpecimenQrPayloadMode;
   copies: number;
+  batchRecords?: ScreeningFormData[];
 }
 
 export function buildDefaultSpecimenId(data: ScreeningFormData): string {
@@ -62,12 +67,15 @@ function Barcode128Svg({
   );
 }
 
-function buildQrValue(config: SpecimenLabelConfig): string {
-  const specimenCode = sanitizeForCode128B(config.specimenId);
-  if (config.qrPayloadMode === 'id_only') {
+function buildQrValue(
+  data: ScreeningFormData,
+  specimenId: string,
+  qrPayloadMode: SpecimenQrPayloadMode,
+): string {
+  const specimenCode = sanitizeForCode128B(specimenId);
+  if (qrPayloadMode === 'id_only') {
     return specimenCode;
   }
-  const { data } = config;
   const dateIso = data.collectionDate || getLocalTodayIsoDate();
   return [
     `ID:${specimenCode}`,
@@ -82,30 +90,72 @@ function buildQrValue(config: SpecimenLabelConfig): string {
     .join('|');
 }
 
+interface ResolvedStickerItem {
+  key: string;
+  data: ScreeningFormData;
+  specimenId: string;
+}
+
+function resolveStickerItems(config: SpecimenLabelConfig): ResolvedStickerItem[] {
+  const maxPerPatient = config.labelSize === 'sheet_860x1400' ? 48 : 12;
+  if (config.batchRecords && config.batchRecords.length > 0) {
+    const copiesPerPatient = Math.max(1, Math.min(6, config.copies));
+    const list: ResolvedStickerItem[] = [];
+    for (let rIdx = 0; rIdx < config.batchRecords.length; rIdx++) {
+      const rec = config.batchRecords[rIdx];
+      const specId = buildDefaultSpecimenId(rec);
+      for (let c = 0; c < copiesPerPatient; c++) {
+        list.push({
+          key: `${rIdx}-${specId}-${c}`,
+          data: rec,
+          specimenId: specId,
+        });
+      }
+    }
+    return list;
+  }
+
+  const count = Math.max(1, Math.min(maxPerPatient, config.copies));
+  return Array.from({ length: count }, (_, idx) => ({
+    key: `single-${idx}`,
+    data: config.data,
+    specimenId: config.specimenId,
+  }));
+}
+
 function SingleSpecimenSticker({
-  config,
+  data,
+  specimenId,
+  codeType,
+  labelSize,
+  qrPayloadMode,
   clinicSettings,
-  isA4Grid,
 }: {
-  config: SpecimenLabelConfig;
+  data: ScreeningFormData;
+  specimenId: string;
+  codeType: SpecimenCodeType;
+  labelSize: SpecimenLabelSize;
+  qrPayloadMode: SpecimenQrPayloadMode;
   clinicSettings: ClinicSettings;
-  isA4Grid: boolean;
 }) {
-  const { data, codeType, labelSize } = config;
   const dateStr = formatThaiDate(data.collectionDate || getLocalTodayIsoDate());
   const clinicShort = (data.clinicName || clinicSettings.clinicName || 'HPV DNA Clinic').slice(0, 28);
-  const qrValue = buildQrValue(config);
+  const qrValue = buildQrValue(data, specimenId, qrPayloadMode);
   const isCompact25 = labelSize === 'thermal_50x25';
+  const isA4Grid = labelSize === 'a4_sheet';
+  const isLargeSheetGrid = labelSize === 'sheet_860x1400';
 
   const boxSizeClass = isA4Grid
     ? 'w-[56mm] min-h-[30mm] border border-dashed border-slate-500 p-1.5 rounded-sm'
-    : isCompact25
-      ? 'w-[47.5mm] h-[22.5mm] px-1 py-0.5'
-      : 'w-[47.5mm] h-[27.5mm] px-1.5 py-1';
+    : isLargeSheetGrid
+      ? 'w-[50mm] h-[30mm] border border-dashed border-slate-600 px-1.5 py-1'
+      : isCompact25
+        ? 'w-[47.5mm] h-[22.5mm] px-1 py-0.5'
+        : 'w-[47.5mm] h-[27.5mm] px-1.5 py-1';
 
   return (
     <div
-      className={`${boxSizeClass} bg-white text-black box-border flex flex-col justify-between overflow-hidden`}
+      className={`${boxSizeClass} bg-white text-black box-border flex flex-col justify-between overflow-hidden shrink-0 print-avoid-break`}
     >
       {/* Top Line: Clinic & Specimen Method */}
       <div className="flex items-center justify-between gap-1 border-b border-black pb-0.5">
@@ -132,7 +182,7 @@ function SingleSpecimenSticker({
               {data.nationalId ? formatThaiNationalId(data.nationalId) : '-'}
             </div>
             <div className="text-[6pt] font-mono font-bold truncate">
-              {sanitizeForCode128B(config.specimenId)}
+              {sanitizeForCode128B(specimenId)}
             </div>
           </div>
         </div>
@@ -153,7 +203,7 @@ function SingleSpecimenSticker({
             </div>
           </div>
           <Barcode128Svg
-            value={config.specimenId}
+            value={specimenId}
             heightClass={isCompact25 ? 'h-[18px]' : 'h-[24px]'}
           />
         </div>
@@ -175,7 +225,7 @@ function SingleSpecimenSticker({
             </div>
           </div>
           <Barcode128Svg
-            value={config.specimenId}
+            value={specimenId}
             heightClass={isCompact25 ? 'h-[14px]' : 'h-[18px]'}
           />
         </div>
@@ -199,23 +249,64 @@ export function SpecimenLabelPreviewStage({
   config: SpecimenLabelConfig;
   clinicSettings: ClinicSettings;
 }) {
-  const count = Math.max(1, Math.min(12, config.copies));
-  const items = Array.from({ length: count }, (_, idx) => idx);
+  const items = resolveStickerItems(config);
+
+  if (config.labelSize === 'sheet_860x1400') {
+    const previewItems = items.slice(0, 24);
+    const hiddenCount = items.length - previewItems.length;
+    return (
+      <div className="mx-auto w-full max-w-4xl bg-white border border-slate-300 shadow-sm p-4 space-y-3">
+        <div className="text-[11px] text-slate-600 flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200">
+          <span>
+            แผ่นกระดาษ <strong className="font-mono-tabular text-slate-900">860 × 1400 mm.</strong> ·
+            ดวงสติ๊กเกอร์หลอดตรวจขนาดมาตรฐาน <strong className="font-mono-tabular text-slate-900">50 × 30 มม.</strong> พร้อมรอยประสำหรับตัด
+          </span>
+          <span className="font-mono-tabular font-semibold text-slate-900">
+            รวม {items.length} ดวง
+            {config.batchRecords && config.batchRecords.length > 0
+              ? ` (${config.batchRecords.length} ราย × ${config.copies} ดวง)`
+              : ''}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-2 justify-start">
+          {previewItems.map((item) => (
+            <SingleSpecimenSticker
+              key={item.key}
+              data={item.data}
+              specimenId={item.specimenId}
+              codeType={config.codeType}
+              labelSize={config.labelSize}
+              qrPayloadMode={config.qrPayloadMode}
+              clinicSettings={clinicSettings}
+            />
+          ))}
+        </div>
+        {hiddenCount > 0 && (
+          <div className="text-xs text-slate-500 text-center pt-2 border-t border-slate-100">
+            แสดงตัวอย่าง {previewItems.length} ดวงแรก (จะพิมพ์ครบทั้งหมด {items.length} ดวงเมื่อสั่งพิมพ์จริง)
+          </div>
+        )}
+      </div>
+    );
+  }
 
   if (config.labelSize === 'a4_sheet') {
     return (
       <div className="mx-auto w-fit bg-white border border-slate-300 shadow-sm p-4">
         <div className="text-[9px] text-slate-500 mb-2 flex items-center justify-between gap-4">
           <span>ตัวอย่างแผ่นสติกเกอร์สำหรับพิมพ์บน A4 (ตัดตามกรอบรอยประ 56 × 30 มม.)</span>
-          <span className="font-mono">{count} ดวง</span>
+          <span className="font-mono">{items.length} ดวง</span>
         </div>
         <div className="grid grid-cols-3 gap-2">
-          {items.map((idx) => (
+          {items.map((item) => (
             <SingleSpecimenSticker
-              key={idx}
-              config={config}
+              key={item.key}
+              data={item.data}
+              specimenId={item.specimenId}
+              codeType={config.codeType}
+              labelSize={config.labelSize}
+              qrPayloadMode={config.qrPayloadMode}
               clinicSettings={clinicSettings}
-              isA4Grid
             />
           ))}
         </div>
@@ -225,15 +316,18 @@ export function SpecimenLabelPreviewStage({
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-4">
-      {items.map((idx) => (
+      {items.map((item) => (
         <div
-          key={idx}
+          key={item.key}
           className="bg-white border border-slate-300 shadow-sm rounded p-1.5"
         >
           <SingleSpecimenSticker
-            config={config}
+            data={item.data}
+            specimenId={item.specimenId}
+            codeType={config.codeType}
+            labelSize={config.labelSize}
+            qrPayloadMode={config.qrPayloadMode}
             clinicSettings={clinicSettings}
-            isA4Grid={false}
           />
         </div>
       ))}
@@ -248,22 +342,57 @@ export function PrintableSpecimenLabel({
   config: SpecimenLabelConfig;
   clinicSettings: ClinicSettings;
 }) {
-  const count = Math.max(1, Math.min(12, config.copies));
-  const items = Array.from({ length: count }, (_, idx) => idx);
+  const items = resolveStickerItems(config);
+
+  if (config.labelSize === 'sheet_860x1400') {
+    return (
+      <div className="print-only-sheet text-black print-sheet-860x1400">
+        <div className="text-[9pt] text-slate-800 pb-2 mb-2 border-b border-black flex items-center justify-between gap-4">
+          <span>
+            สติ๊กเกอร์ติดสิ่งส่งตรวจห้องปฏิบัติการ HPV DNA Test (ขนาดมาตรฐาน 50 × 30 มม. · กระดาษ 860 × 1400 mm.)
+          </span>
+          <span className="font-mono">
+            จำนวน {items.length} ดวง · พิมพ์เมื่อ{' '}
+            {new Date().toLocaleDateString('th-TH', {
+              year: 'numeric',
+              month: 'short',
+              day: 'numeric',
+            })}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-[3mm] content-start">
+          {items.map((item) => (
+            <SingleSpecimenSticker
+              key={item.key}
+              data={item.data}
+              specimenId={item.specimenId}
+              codeType={config.codeType}
+              labelSize={config.labelSize}
+              qrPayloadMode={config.qrPayloadMode}
+              clinicSettings={clinicSettings}
+            />
+          ))}
+        </div>
+      </div>
+    );
+  }
 
   if (config.labelSize === 'a4_sheet') {
     return (
       <div className="print-only-sheet text-black">
         <div className="text-[8.5pt] text-slate-700 mb-2">
-          สติกเกอร์ติดสิ่งส่งตรวจหลอดทดลอง HPV DNA Test (ตัดตามรอยประ · จำนวน {count} ดวง)
+          สติกเกอร์ติดสิ่งส่งตรวจหลอดทดลอง HPV DNA Test (ตัดตามรอยประ · จำนวน {items.length} ดวง)
         </div>
         <div className="grid grid-cols-3 gap-2.5 w-fit">
-          {items.map((idx) => (
+          {items.map((item) => (
             <SingleSpecimenSticker
-              key={idx}
-              config={config}
+              key={item.key}
+              data={item.data}
+              specimenId={item.specimenId}
+              codeType={config.codeType}
+              labelSize={config.labelSize}
+              qrPayloadMode={config.qrPayloadMode}
               clinicSettings={clinicSettings}
-              isA4Grid
             />
           ))}
         </div>
@@ -276,12 +405,15 @@ export function PrintableSpecimenLabel({
 
   return (
     <div className={`print-only-sheet text-black ${pageClass}`}>
-      {items.map((idx) => (
-        <div key={idx} className={idx < items.length - 1 ? 'break-after-page' : undefined}>
+      {items.map((item, idx) => (
+        <div key={item.key} className={idx < items.length - 1 ? 'break-after-page' : undefined}>
           <SingleSpecimenSticker
-            config={config}
+            data={item.data}
+            specimenId={item.specimenId}
+            codeType={config.codeType}
+            labelSize={config.labelSize}
+            qrPayloadMode={config.qrPayloadMode}
             clinicSettings={clinicSettings}
-            isA4Grid={false}
           />
         </div>
       ))}

@@ -87,6 +87,10 @@
   .print-label-50x30 {
     page: label50x30;
   }
+
+  .print-sheet-860x1400 {
+    page: sheet860x1400;
+  }
 }
 
 @page a5sheet {
@@ -104,4 +108,7 @@
   margin: 1.2mm;
 }
 
-
+@page sheet860x1400 {
+  size: 860mm 1400mm;
+  margin: 10mm;
+}

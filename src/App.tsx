@@ -19,7 +19,9 @@ import {
 } from './components/PrintableLabReport';
 import {
   PrintableSpecimenLabel,
+  type SpecimenCodeType,
   type SpecimenLabelConfig,
+  type SpecimenLabelSize,
 } from './components/PrintableSpecimenLabel';
 import { ScreeningForm } from './components/ScreeningForm';
 import { SpecimenLabelModal } from './components/SpecimenLabelModal';
@@ -146,7 +148,12 @@ function AppContent() {
     intervalYears?: 1 | 5;
   } | null>(null);
   const [printCardConfig, setPrintCardConfig] = useState<AppointmentCardConfig | null>(null);
-  const [specimenLabelTarget, setSpecimenLabelTarget] = useState<ScreeningFormData | null>(null);
+  const [specimenLabelTarget, setSpecimenLabelTarget] = useState<{
+    data: ScreeningFormData | null;
+    batchRecords?: ScreeningFormData[];
+    initialLabelSize?: SpecimenLabelSize;
+    initialCodeType?: SpecimenCodeType;
+  } | null>(null);
   const [printSpecimenConfig, setPrintSpecimenConfig] = useState<SpecimenLabelConfig | null>(null);
   const [labReportTarget, setLabReportTarget] = useState<{
     mode: LabReportMode;
@@ -562,7 +569,13 @@ function AppContent() {
             onPrintAppointmentCard={(intervalYears) =>
               setAppointmentCardTarget({ data: formData, intervalYears })
             }
-            onPrintSpecimenLabel={() => setSpecimenLabelTarget(formData)}
+            onPrintSpecimenLabel={(size) =>
+              setSpecimenLabelTarget({
+                data: formData,
+                initialLabelSize: size ?? 'thermal_50x30',
+                initialCodeType: 'both',
+              })
+            }
             onRequestStaffSignIn={handleSignIn}
           />
         )}
@@ -579,6 +592,21 @@ function AppContent() {
             onPrintRecord={(rec) => triggerPrint(recordToFormData(rec))}
             onPrintAppointmentCard={(rec) =>
               setAppointmentCardTarget({ data: recordToFormData(rec) })
+            }
+            onPrintSpecimenLabel={(rec, size) =>
+              setSpecimenLabelTarget({
+                data: recordToFormData(rec),
+                initialLabelSize: size ?? 'sheet_860x1400',
+                initialCodeType: 'both',
+              })
+            }
+            onPrintBatchSpecimenLabels={(scoped) =>
+              setSpecimenLabelTarget({
+                data: null,
+                batchRecords: scoped.map(recordToFormData),
+                initialLabelSize: 'sheet_860x1400',
+                initialCodeType: 'both',
+              })
             }
             onOpenLabReport={(mode, record, scopedRecords) =>
               setLabReportTarget({ mode, record: record ?? null, records: scopedRecords })
@@ -662,7 +690,10 @@ function AppContent() {
 
       <SpecimenLabelModal
         isOpen={specimenLabelTarget !== null}
-        data={specimenLabelTarget}
+        data={specimenLabelTarget?.data ?? null}
+        batchRecords={specimenLabelTarget?.batchRecords}
+        initialLabelSize={specimenLabelTarget?.initialLabelSize}
+        initialCodeType={specimenLabelTarget?.initialCodeType}
         clinicSettings={clinicSettings}
         onClose={() => setSpecimenLabelTarget(null)}
         onPrint={triggerPrintSpecimenLabel}
