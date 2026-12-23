@@ -1,5 +1,15 @@
 import type { User } from 'firebase/auth';
-import { BarChart3, Download, FilePlus2, FileSpreadsheet, Lock, Printer, RefreshCw } from 'lucide-react';
+import {
+  BarChart3,
+  Calendar,
+  Download,
+  FilePlus2,
+  FileSpreadsheet,
+  Lock,
+  Printer,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import {
   Bar,
@@ -15,7 +25,9 @@ import {
   YAxis,
 } from 'recharts';
 import type { ScreeningRecord } from '../types/screening';
-import { exportScreeningsToCsv, exportScreeningsToExcel } from '../utils/csvExport';
+import { exportScreeningsToCsv, exportSummaryReportToExcel } from '../utils/csvExport';
+import { formatThaiDate, getLocalTodayIsoDate } from '../utils/thaiValidation';
+import { ThaiDateInput } from './ThaiDateInput';
 
 interface AnalyticsDashboardProps {
   currentUser: User | null;
@@ -80,6 +92,21 @@ function formatPct(count: number, total: number): string {
   return `${((count / total) * 100).toFixed(1)}%`;
 }
 
+function toLocalIsoDate(ms: number): string {
+  const d = new Date(ms);
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function shiftDaysIso(baseIso: string, deltaDays: number): string {
+  const [y, m, d] = baseIso.split('-').map(Number);
+  const dt = new Date(y, m - 1, d);
+  dt.setDate(dt.getDate() + deltaDays);
+  return toLocalIsoDate(dt.getTime());
+}
+
 export function AnalyticsDashboard({
   currentUser,
   isAdmin,
@@ -92,6 +119,8 @@ export function AnalyticsDashboard({
 }: AnalyticsDashboardProps) {
   const [methodScope, setMethodScope] = useState<MethodScope>('all');
   const [ageShareChartMode, setAgeShareChartMode] = useState<'pie' | 'bar'>('pie');
+  const [startDate, setStartDate] = useState('');
+  const [endDate, setEndDate] = useState('');
 
   const scopeLabel =
     methodScope === 'all'
@@ -100,10 +129,68 @@ export function AnalyticsDashboard({
         ? 'เก็บสิ่งส่งตรวจโดยเจ้าหน้าที่'
         : 'เก็บสิ่งส่งตรวจด้วยตนเอง (Self-sampling)';
 
+  const dateRangeLabel =
+    startDate && endDate
+      ? `${formatThaiDate(startDate)} – ${formatThaiDate(endDate)}`
+      : startDate
+        ? `ตั้งแต่ ${formatThaiDate(startDate)}`
+        : endDate
+          ? `ถึง ${formatThaiDate(endDate)}`
+          : 'ทั้งหมด';
+
+  function applyDatePreset(preset: 'all' | '7d' | '30d' | 'month' | 'fiscal') {
+    const today = getLocalTodayIsoDate();
+    if (preset === 'all') {
+      setStartDate('');
+      setEndDate('');
+      return;
+    }
+    if (preset === '7d') {
+      setStartDate(shiftDaysIso(today, -6));
+      setEndDate(today);
+      return;
+    }
+    if (preset === '30d') {
+      setStartDate(shiftDaysIso(today, -29));
+      setEndDate(today);
+      return;
+    }
+    if (preset === 'month') {
+      const [y, m] = today.split('-');
+      setStartDate(`${y}-${m}-01`);
+      setEndDate(today);
+      return;
+    }
+    // Thai fiscal year: Oct 1 – Sep 30
+    const [yStr, mStr] = today.split('-');
+    const year = Number(yStr);
+    const month = Number(mStr);
+    const fiscalStartYear = month >= 10 ? year : year - 1;
+    setStartDate(`${fiscalStartYear}-10-01`);
+    setEndDate(today);
+  }
+
   const scopedRecords = useMemo(() => {
-    if (methodScope === 'all') return records;
-    return records.filter((r) => r.collectionMethod === methodScope);
-  }, [records, methodScope]);
+    return records.filter((r) => {
+      if (methodScope !== 'all' && r.collectionMethod !== methodScope) return false;
+      if (startDate || endDate) {
+        const serviceIso = r.collectionDate || toLocalIsoDate(r.createdAtMs);
+        if (startDate && serviceIso < startDate) return false;
+        if (endDate && serviceIso > endDate) return false;
+      }
+      return true;
+    });
+  }, [records, methodScope, startDate, endDate]);
+
+  const exportOptions = useMemo(
+    () => ({
+      clinicName: clinicName || undefined,
+      startDate: startDate || undefined,
+      endDate: endDate || undefined,
+      scopeLabel,
+    }),
+    [clinicName, startDate, endDate, scopeLabel],
+  );
 
   const analytics = useMemo(() => {
     const total = scopedRecords.length;
@@ -312,6 +399,8 @@ export function AnalyticsDashboard({
           <span aria-hidden="true">·</span>
           <span>ขอบเขตข้อมูล: {scopeLabel}</span>
           <span aria-hidden="true">·</span>
+          <span>ช่วงวันที่: {dateRangeLabel}</span>
+          <span aria-hidden="true">·</span>
           <span>
             พิมพ์เมื่อ:{' '}
             {new Date().toLocaleString('th-TH', {
@@ -378,7 +467,7 @@ export function AnalyticsDashboard({
               <button
                 type="button"
                 disabled={isLoading || scopedRecords.length === 0}
-                onClick={() => exportScreeningsToCsv(scopedRecords)}
+                onClick={() => exportScreeningsToCsv(scopedRecords, exportOptions)}
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
                 <Download className="w-3.5 h-3.5" />
@@ -388,11 +477,12 @@ export function AnalyticsDashboard({
               <button
                 type="button"
                 disabled={isLoading || scopedRecords.length === 0}
-                onClick={() => exportScreeningsToExcel(scopedRecords)}
-                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-0 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
+                onClick={() => exportSummaryReportToExcel(scopedRecords, exportOptions)}
+                title="ส่งออกรายงานสรุปผลการคัดกรอง (Excel .xlsx) พร้อมชีตสรุป สธ. รายเดือน และเคสติดตาม ตามช่วงวันที่ที่เลือก"
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-0 text-xs font-semibold text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 disabled:opacity-50 transition-colors whitespace-nowrap shrink-0"
               >
                 <FileSpreadsheet className="w-3.5 h-3.5" />
-                <span>ส่งออก Excel ({scopedRecords.length})</span>
+                <span>ส่งออกสรุป Excel ({scopedRecords.length})</span>
               </button>
 
               <button
@@ -405,6 +495,82 @@ export function AnalyticsDashboard({
                 <span>พิมพ์รายงาน A4</span>
               </button>
             </div>
+          </div>
+        </div>
+
+        {/* Date Range Filter Bar */}
+        <div className="no-print px-4 sm:px-5 py-3 bg-slate-50/70 border-b border-slate-100 flex flex-col gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 mr-1 whitespace-nowrap">
+                <Calendar className="w-3.5 h-3.5 text-teal-700" />
+                <span>ตัวกรองช่วงวันที่รายงาน:</span>
+              </span>
+              {(
+                [
+                  { id: 'all', label: 'ทั้งหมด' },
+                  { id: '7d', label: '7 วันล่าสุด' },
+                  { id: '30d', label: '30 วันล่าสุด' },
+                  { id: 'month', label: 'เดือนนี้' },
+                  { id: 'fiscal', label: 'ปีงบฯ นี้' },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyDatePreset(preset.id)}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                    preset.id === 'all' && !startDate && !endDate
+                      ? 'bg-slate-900 text-white border-slate-900'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="text-xs text-slate-500 tabular-nums">
+              ช่วงข้อมูล: <span className="font-medium text-slate-800">{dateRangeLabel}</span> · แสดง{' '}
+              <span className="font-semibold text-teal-800">{scopedRecords.length}</span> จาก{' '}
+              {records.length} รายการ
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+              <label className="text-xs text-slate-500 whitespace-nowrap">ตั้งแต่ (พ.ศ.)</label>
+              <ThaiDateInput
+                compact
+                value={startDate}
+                onChange={setStartDate}
+                ariaLabel="วันที่เริ่มต้นรายงาน"
+              />
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
+              <label className="text-xs text-slate-500 whitespace-nowrap">ถึง (พ.ศ.)</label>
+              <ThaiDateInput
+                compact
+                value={endDate}
+                onChange={setEndDate}
+                ariaLabel="วันที่สิ้นสุดรายงาน"
+              />
+            </div>
+
+            {(startDate || endDate) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setStartDate('');
+                  setEndDate('');
+                }}
+                className="inline-flex items-center justify-center gap-1 px-3 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap shrink-0"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>ล้างช่วงวันที่</span>
+              </button>
+            )}
           </div>
         </div>
 
