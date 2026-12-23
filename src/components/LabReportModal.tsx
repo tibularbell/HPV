@@ -115,10 +115,10 @@ export function LabReportModal({
         : records.length > 0;
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-0 sm:p-4">
+      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl shadow-xl w-full max-w-5xl max-h-[92dvh] sm:max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex items-start sm:items-center justify-between gap-3 shrink-0">
           <div>
             <h2 className="text-base font-bold text-slate-900">
               พิมพ์ใบรายงานผลการตรวจแล็บ HPV DNA Test (A4 อย่างเป็นทางการ)
@@ -378,7 +378,7 @@ export function LabReportModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 pb-safe bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
           <p className="text-xs text-slate-500">
             {mode === 'batch_individual'
               ? `จะพิมพ์ใบรายงานผลอย่างเป็นทางการทั้งหมด ${batchRecords.length} หน้า (แยกหน้า A4 อัตโนมัติ 1 หน้าต่อผู้รับบริการ 1 ราย)`
@@ -387,11 +387,11 @@ export function LabReportModal({
                 : 'จัดหน้ากระดาษ A4 แนวตั้ง พร้อมตารางสรุปและรายชื่อสำหรับเก็บเข้าแฟ้มรายงานคลินิก'}
           </p>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+              className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
             >
               ปิด
             </button>
@@ -399,7 +399,7 @@ export function LabReportModal({
               type="button"
               disabled={!canPrint}
               onClick={() => onPrint(config)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 disabled:opacity-50 transition-colors"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 disabled:opacity-50 transition-colors"
             >
               <Printer className="w-4 h-4" />
               <span>

@@ -142,7 +142,7 @@ export function SignaturePad({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <span className="text-sm font-semibold text-slate-900">{label}</span>
           <span className="text-xs text-slate-500 ml-1.5">({roleLabel})</span>
@@ -152,7 +152,7 @@ export function SignaturePad({
             type="button"
             onClick={handleUndo}
             disabled={disabled || strokes.length === 0}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-3 sm:px-2.5 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
             title="ย้อนกลับ 1 เส้น"
           >
             <RotateCcw className="w-3.5 h-3.5" />
@@ -162,7 +162,7 @@ export function SignaturePad({
             type="button"
             onClick={handleClear}
             disabled={disabled || strokes.length === 0}
-            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center gap-1 px-3 sm:px-2.5 py-1.5 sm:py-1 min-h-[36px] sm:min-h-0 text-xs font-medium text-slate-600 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap shrink-0"
             title="ล้างลายเซ็น"
           >
             <Eraser className="w-3.5 h-3.5" />
@@ -186,12 +186,12 @@ export function SignaturePad({
           onPointerMove={handlePointerMove}
           onPointerUp={finishStroke}
           onPointerCancel={finishStroke}
-          className={`w-full h-[120px] block touch-none ${
+          className={`w-full h-[144px] sm:h-[120px] block touch-none ${
             disabled ? 'cursor-not-allowed' : 'cursor-crosshair'
           }`}
         />
         {strokes.length === 0 && (
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="pointer-events-none absolute inset-0 flex items-center justify-center px-3 text-center">
             <span className="text-xs text-slate-400">
               {disabled && disabledHint ? disabledHint : 'เซ็นชื่อในกรอบนี้ (รองรับเมาส์และนิ้วสัมผัส)'}
             </span>
@@ -207,7 +207,7 @@ export function SignaturePad({
           disabled={disabled}
           maxLength={150}
           placeholder={`พิมพ์ชื่อ-นามสกุลกำกับ (${roleLabel})`}
-          className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 disabled:bg-slate-100 disabled:text-slate-500 transition-colors"
+          className="w-full px-3 py-2.5 sm:py-2 text-base sm:text-sm bg-white border border-slate-200 rounded-lg text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600 disabled:bg-slate-100 disabled:text-slate-500 transition-colors"
         />
       </div>
     </div>

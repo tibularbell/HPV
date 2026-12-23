@@ -1,5 +1,15 @@
 import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { CheckCircle2, LogIn, LogOut, X } from 'lucide-react';
+import {
+  BarChart3,
+  BookOpen,
+  CheckCircle2,
+  ClipboardList,
+  FileText,
+  LogIn,
+  LogOut,
+  Settings,
+  X,
+} from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { AnalyticsDashboard } from './components/AnalyticsDashboard';
 import { AppointmentCardModal } from './components/AppointmentCardModal';
@@ -457,20 +467,54 @@ function AppContent() {
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
-      {/* Top Bar Contract: 3 zones separated by gap-8 */}
-      <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
+      {/* Top Bar: Compact on mobile, 3-zone contract on desktop */}
+      <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200">
+        {/* Mobile Compact Top App Bar */}
+        <div className="md:hidden px-4 h-14 flex items-center justify-between gap-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab('form')}
+            className="text-base font-bold tracking-tight text-slate-900 truncate text-left"
+          >
+            คัดกรอง HPV DNA
+          </button>
+
+          <div className="shrink-0">
+            {currentUser ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="inline-flex items-center gap-1.5 px-3 min-h-[38px] text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg active:bg-slate-100 transition-colors whitespace-nowrap"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>ออก</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleSignIn}
+                className="inline-flex items-center gap-1.5 px-3 min-h-[38px] text-xs font-semibold text-white bg-teal-600 rounded-lg active:bg-teal-700 transition-colors whitespace-nowrap"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                <span>เข้าสู่ระบบ</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Desktop 3-Zone Top Bar */}
+        <div className="hidden md:flex max-w-6xl mx-auto px-6 h-16 items-center justify-between gap-8">
           {/* Zone 1: Single-line Wordmark */}
           <button
             type="button"
             onClick={() => setActiveTab('form')}
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 text-left"
+            className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 text-left"
           >
             คัดกรองมะเร็งปากมดลูก HPV DNA
           </button>
 
           {/* Zone 2: Clean Single-Line Nav Links */}
-          <nav className="flex items-center gap-5 sm:gap-7 overflow-x-auto">
+          <nav className="flex items-center gap-6 lg:gap-7 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setActiveTab('form')}
@@ -554,7 +598,7 @@ function AppContent() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1">
+      <main className="flex-1 pb-24 md:pb-6">
         {activeTab === 'form' && (
           <ScreeningForm
             formData={formData}
@@ -670,15 +714,55 @@ function AppContent() {
         )}
       </main>
 
+      {/* Mobile Fixed Bottom Navigation Bar */}
+      <nav
+        aria-label="เมนูหลักมือถือ"
+        className="no-print md:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 pb-safe"
+      >
+        <div className="grid grid-cols-5 h-16">
+          {(
+            [
+              { id: 'form', label: 'แบบฟอร์ม', icon: FileText },
+              { id: 'registry', label: 'ทะเบียน', icon: ClipboardList },
+              { id: 'analytics', label: 'สถิติ', icon: BarChart3 },
+              { id: 'settings', label: 'ตั้งค่า', icon: Settings },
+              { id: 'manual', label: 'คู่มือ', icon: BookOpen },
+            ] as const
+          ).map((item) => {
+            const Icon = item.icon;
+            const active = activeTab === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setActiveTab(item.id);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                className={`flex flex-col items-center justify-center gap-1 min-h-[44px] transition-colors ${
+                  active ? 'text-teal-700' : 'text-slate-500 active:text-slate-900'
+                }`}
+              >
+                <Icon className={`w-5 h-5 ${active ? 'stroke-[2.25]' : 'stroke-[1.75]'}`} />
+                <span className={`text-[11px] leading-none whitespace-nowrap ${active ? 'font-semibold' : 'font-medium'}`}>
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       {/* Toast Notification */}
       {toastMessage && (
-        <div className="no-print fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 bg-slate-900 text-white text-sm rounded-lg shadow-lg border border-slate-800">
+        <div className="no-print fixed bottom-20 md:bottom-5 left-4 right-4 sm:left-auto sm:right-5 z-50 flex items-center gap-2.5 px-4 py-3 bg-slate-900 text-white text-sm rounded-lg shadow-lg border border-slate-800">
           <CheckCircle2 className="w-4 h-4 text-teal-400 shrink-0" />
-          <span>{toastMessage}</span>
+          <span className="flex-1">{toastMessage}</span>
           <button
             type="button"
             onClick={() => setToastMessage(null)}
-            className="text-slate-400 hover:text-white ml-1"
+            className="text-slate-400 hover:text-white p-1 -mr-1 shrink-0"
+            aria-label="ปิดการแจ้งเตือน"
           >
             <X className="w-4 h-4" />
           </button>

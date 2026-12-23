@@ -225,10 +225,10 @@ export function ClinicSettingsPanel({
   }
 
   return (
-    <div className="no-print max-w-4xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="no-print max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       <form
         onSubmit={handleSaveSettings}
-        className="bg-white border border-slate-200 rounded-xl p-6 space-y-6"
+        className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5 sm:space-y-6"
       >
         <div className="pb-3 border-b border-slate-100">
           <h1 className="text-lg font-bold text-slate-900">

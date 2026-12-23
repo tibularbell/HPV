@@ -77,10 +77,10 @@ export function SpecimenLabelModal({
       : [1, 2, 3, 4, 6];
 
   return (
-    <div className="no-print fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-5xl max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="no-print fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-0 sm:p-4">
+      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl shadow-xl w-full max-w-5xl max-h-[92dvh] sm:max-h-[92vh] flex flex-col overflow-hidden">
         {/* Header */}
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 border-b border-slate-200 flex items-start sm:items-center justify-between gap-3 shrink-0">
           <div>
             <h2 className="text-base font-bold text-slate-900">
               {isBatchMode
@@ -106,7 +106,7 @@ export function SpecimenLabelModal({
         </div>
 
         {/* Controls */}
-        <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 sm:py-4 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0 max-h-[42dvh] overflow-y-auto sm:max-h-none">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
             {!isBatchMode && (
               <div className="md:col-span-5">
@@ -291,7 +291,7 @@ export function SpecimenLabelModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-3.5 pb-safe bg-white border-t border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 shrink-0">
           <p className="text-xs text-slate-500">
             {labelSize === 'sheet_860x1400'
               ? `จัดวางสติ๊กเกอร์ขนาดมาตรฐาน 50 × 30 มม. (Barcode/QR) บนกระดาษขนาด 860 × 1400 mm. พร้อมรอยประตัด`
@@ -302,18 +302,18 @@ export function SpecimenLabelModal({
                   } จำนวน ${totalStickers} ดวง`}
           </p>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
+              className="px-3.5 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors"
             >
               ปิด
             </button>
             <button
               type="button"
               onClick={() => onPrint(config)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 transition-colors"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 min-h-[42px] sm:min-h-0 text-xs font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 transition-colors"
             >
               <Printer className="w-4 h-4" />
               <span>สั่งพิมพ์สติ๊กเกอร์ ({totalStickers} ดวง)</span>

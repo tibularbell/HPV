@@ -323,10 +323,10 @@ export function StaffRegistry({
   }
 
   return (
-    <div className="no-print max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-5">
+    <div className="no-print max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-5">
       {/* Header & Metrics Strip */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100">
+        <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100">
           <div>
             <h1 className="text-lg font-bold text-slate-900">
               ทะเบียนข้อมูลผู้รับบริการ HPV DNA Test
@@ -337,11 +337,11 @@ export function StaffRegistry({
                 : 'แสดงเฉพาะรายการที่คุณเป็นผู้บันทึก (หากต้องการดูรายการทั้งหมด กรุณาให้ผู้ดูแลเพิ่มสิทธิ์เจ้าหน้าที่)'}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onRefresh}
-              className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] sm:min-h-0 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? 'animate-spin' : ''}`} />
               <span>รีเฟรช</span>
@@ -603,14 +603,14 @@ export function StaffRegistry({
           </div>
         </div>
 
-        <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2.5">
+        <div className="pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:flex-wrap sm:items-center sm:justify-between gap-3">
+          <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-2.5 w-full sm:w-auto">
             <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 whitespace-nowrap">
               <Calendar className="w-3.5 h-3.5 text-slate-500" />
               <span>ช่วงวันที่รับบริการ:</span>
             </span>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
               <label className="text-xs text-slate-500 whitespace-nowrap">ตั้งแต่</label>
               <ThaiDateInput
                 compact
@@ -620,7 +620,7 @@ export function StaffRegistry({
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-2">
               <label className="text-xs text-slate-500 whitespace-nowrap">ถึง</label>
               <ThaiDateInput
                 compact
@@ -756,8 +756,190 @@ export function StaffRegistry({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <>
+            {/* Mobile Card List View */}
+            <div className="md:hidden divide-y divide-slate-200">
+              <div className="px-4 py-2.5 bg-slate-50 flex items-center justify-between gap-2 text-xs text-slate-600">
+                <label className="inline-flex items-center gap-2 cursor-pointer select-none min-h-[36px]">
+                  <input
+                    type="checkbox"
+                    checked={allVisibleSelected}
+                    onChange={toggleSelectAllVisible}
+                    className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+                  />
+                  <span className="font-medium">เลือกทั้งหมด ({filteredRecords.length} ราย)</span>
+                </label>
+              </div>
+              {filteredRecords.map((rec) => {
+                const pendingDays = getPendingLabDays(rec);
+                const isOverdueLab = pendingDays > OVERDUE_LAB_DAYS;
+                const isSelected = selectedIdSet.has(rec.id);
+                return (
+                  <div
+                    key={rec.id}
+                    className={`p-4 space-y-3 ${
+                      isSelected
+                        ? 'bg-teal-50/50'
+                        : isOverdueLab
+                          ? 'bg-amber-50/40'
+                          : 'bg-white'
+                    }`}
+                  >
+                    <div className="flex items-start gap-3">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectRow(rec.id)}
+                        aria-label={`เลือก ${rec.fullName}`}
+                        className="w-5 h-5 mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500 shrink-0"
+                      />
+                      <div className="flex-1 min-w-0 space-y-1">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="font-semibold text-sm text-slate-900 leading-snug">
+                            {rec.fullName}
+                          </div>
+                          <StatusText status={rec.staffStatus} />
+                        </div>
+                        <div className="text-xs text-slate-500 tabular-nums">
+                          อายุ {rec.age} ปี · {rec.phone} ·{' '}
+                          {rec.collectionMethod === 'self' ? 'เก็บเอง' : 'เจ้าหน้าที่เก็บ'}
+                        </div>
+                        <div className="text-xs font-mono-tabular text-slate-600">
+                          {formatThaiNationalId(rec.nationalId)}
+                        </div>
+                        <div className="text-xs font-mono-tabular text-slate-600">
+                          HN: {rec.hn || '-'} · Authen: {rec.authenCode || '-'}
+                        </div>
+                        <div className="pt-1 flex items-center justify-between gap-2 flex-wrap">
+                          {isAdmin ? (
+                            <button
+                              type="button"
+                              onClick={() => setLabTarget(rec)}
+                              className="text-left focus:outline-none"
+                            >
+                              <LabResultCell rec={rec} pendingDays={pendingDays} />
+                            </button>
+                          ) : (
+                            <LabResultCell rec={rec} pendingDays={pendingDays} />
+                          )}
+                          <span className="text-[11px] text-slate-400 tabular-nums">
+                            {new Date(rec.createdAtMs).toLocaleDateString('th-TH', {
+                              year: '2-digit',
+                              month: 'short',
+                              day: 'numeric',
+                            })}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {confirmDeleteId === rec.id ? (
+                      <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                        <button
+                          type="button"
+                          disabled={deletingId === rec.id}
+                          onClick={() => handleConfirmDelete(rec.id)}
+                          className="flex-1 min-h-[40px] px-3 py-2 text-xs font-semibold text-white bg-red-600 rounded-lg"
+                        >
+                          {deletingId === rec.id ? 'กำลังลบ...' : 'ยืนยันลบระเบียน'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[40px] px-4 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg"
+                        >
+                          ยกเลิก
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-100">
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setLabTarget(rec)}
+                            className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg active:bg-teal-50"
+                          >
+                            <FlaskConical className="w-4 h-4 text-teal-700" />
+                            <span>ผลแล็บ</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onOpenLabReport('individual', rec, filteredRecords)}
+                          className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg active:bg-teal-50"
+                        >
+                          <FileText className="w-4 h-4 text-teal-700" />
+                          <span>ใบรายงาน</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPrintSpecimenLabel(rec, 'sheet_860x1400')}
+                          className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg active:bg-teal-50"
+                        >
+                          <QrCode className="w-4 h-4 text-teal-700" />
+                          <span>สติ๊กเกอร์</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onEditRecord(rec)}
+                          className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg active:bg-teal-50"
+                        >
+                          <Pencil className="w-4 h-4 text-slate-700" />
+                          <span>แก้ไข</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPrintAppointmentCard(rec)}
+                          className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg active:bg-teal-50"
+                        >
+                          <CreditCard className="w-4 h-4 text-slate-700" />
+                          <span>บัตรนัด</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSmsTarget({
+                              fullName: rec.fullName,
+                              phone: rec.phone,
+                              clinicName: rec.clinicName || clinicSettings.clinicName,
+                              collectionDate: rec.collectionDate,
+                              collectionMethod: rec.collectionMethod,
+                              highRiskAge15To29: rec.highRiskAge15To29,
+                            })
+                          }
+                          className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg active:bg-teal-50"
+                        >
+                          <MessageSquare className="w-4 h-4 text-slate-700" />
+                          <span>SMS</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onPrintRecord(rec)}
+                          className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg active:bg-slate-100"
+                        >
+                          <Printer className="w-4 h-4 text-slate-700" />
+                          <span>พิมพ์ A4</span>
+                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(rec.id)}
+                            className="inline-flex flex-col items-center justify-center gap-1 py-2 min-h-[44px] text-[10px] font-medium text-red-700 bg-red-50/60 border border-red-200 rounded-lg active:bg-red-100"
+                          >
+                            <Trash2 className="w-4 h-4 text-red-600" />
+                            <span>ลบ</span>
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600">
                   <th className="py-2.5 pl-4 pr-2 w-9">
@@ -964,6 +1146,7 @@ export function StaffRegistry({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </div>
 

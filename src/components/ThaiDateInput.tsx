@@ -164,12 +164,12 @@ export function ThaiDateInput({
   }
 
   const selectClass = compact
-    ? 'px-2 py-1.5 text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600'
-    : 'px-2.5 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600';
+    ? 'px-2 py-2 sm:py-1.5 min-h-[40px] sm:min-h-0 text-sm sm:text-xs font-mono-tabular bg-white border border-slate-200 rounded-lg text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600'
+    : 'px-2.5 py-2.5 sm:py-2 min-h-[44px] sm:min-h-0 text-base sm:text-sm bg-white border border-slate-200 rounded-lg text-slate-900 disabled:bg-slate-100 disabled:text-slate-500 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600';
 
   return (
-    <div className="space-y-1" aria-label={ariaLabel}>
-      <div className="flex items-center gap-1.5">
+    <div className="space-y-1 w-full" aria-label={ariaLabel}>
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-1.5">
         <select
           aria-label={ariaLabel ? `${ariaLabel} (วัน)` : 'วัน'}
           disabled={disabled}
@@ -180,7 +180,7 @@ export function ThaiDateInput({
               day: e.target.value ? Number(e.target.value) : '',
             })
           }
-          className={`${selectClass} ${compact ? 'w-[58px]' : 'w-[70px]'} font-mono-tabular shrink-0`}
+          className={`${selectClass} ${compact ? 'w-[62px] sm:w-[58px]' : 'w-[70px]'} font-mono-tabular shrink-0`}
         >
           <option value="">วัน</option>
           {days.map((d) => (
@@ -200,7 +200,7 @@ export function ThaiDateInput({
               month: e.target.value ? Number(e.target.value) : '',
             })
           }
-          className={`${selectClass} ${compact ? 'w-[78px]' : 'flex-1 min-w-[104px]'}`}
+          className={`${selectClass} ${compact ? 'flex-1 min-w-[78px] sm:flex-none sm:w-[78px]' : 'flex-1 min-w-[104px]'}`}
         >
           <option value="">เดือน</option>
           {months.map((label, idx) => (
@@ -220,7 +220,7 @@ export function ThaiDateInput({
               yearBE: e.target.value ? Number(e.target.value) : '',
             })
           }
-          className={`${selectClass} ${compact ? 'w-[76px]' : 'w-[92px]'} font-mono-tabular shrink-0`}
+          className={`${selectClass} ${compact ? 'w-[80px] sm:w-[76px]' : 'w-[92px]'} font-mono-tabular shrink-0`}
         >
           <option value="">พ.ศ.</option>
           {yearsBE.map((y) => (
@@ -230,30 +230,34 @@ export function ThaiDateInput({
           ))}
         </select>
 
-        {!disabled && showTodayButton && (
-          <button
-            type="button"
-            onClick={handleSetToday}
-            title="เลือกวันที่วันนี้ (พ.ศ.)"
-            className="inline-flex items-center gap-1 px-2.5 py-2 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors whitespace-nowrap shrink-0"
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>วันนี้</span>
-          </button>
-        )}
+        {!disabled && (showTodayButton || (allowClear && hasAnyPart)) && (
+          <div className="flex items-center gap-1.5 shrink-0">
+            {showTodayButton && (
+              <button
+                type="button"
+                onClick={handleSetToday}
+                title="เลือกวันที่วันนี้ (พ.ศ.)"
+                className="inline-flex items-center gap-1 px-2.5 py-2 min-h-[40px] sm:min-h-0 text-xs font-medium text-teal-700 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors whitespace-nowrap shrink-0"
+              >
+                <Calendar className="w-3.5 h-3.5" />
+                <span>วันนี้</span>
+              </button>
+            )}
 
-        {!disabled && allowClear && hasAnyPart && (
-          <button
-            type="button"
-            onClick={handleClear}
-            title="ล้างวันที่"
-            aria-label="ล้างวันที่"
-            className={`${
-              compact ? 'p-1.5' : 'p-2'
-            } text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors shrink-0`}
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+            {allowClear && hasAnyPart && (
+              <button
+                type="button"
+                onClick={handleClear}
+                title="ล้างวันที่"
+                aria-label="ล้างวันที่"
+                className={`${
+                  compact ? 'p-2 sm:p-1.5 min-h-[40px] min-w-[40px] sm:min-h-0 sm:min-w-0' : 'p-2.5 sm:p-2 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0'
+                } inline-flex items-center justify-center text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-lg transition-colors shrink-0`}
+              >
+                <X className="w-4 h-4 sm:w-3.5 sm:h-3.5" />
+              </button>
+            )}
+          </div>
         )}
       </div>
     </div>

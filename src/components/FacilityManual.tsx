@@ -227,7 +227,7 @@ export function FacilityManual({
     !showSetup && !showWorkflow && !showLab && !showExport && !showSecurity;
 
   return (
-    <div className="no-print max-w-6xl mx-auto px-4 sm:px-6 py-6 space-y-6">
+    <div className="no-print max-w-6xl mx-auto px-3 sm:px-6 py-4 sm:py-6 space-y-4 sm:space-y-6">
       {/* Header Banner */}
       <section className="bg-white border border-slate-200 rounded-xl p-6">
         <div className="flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">

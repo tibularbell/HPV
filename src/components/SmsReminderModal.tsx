@@ -147,13 +147,13 @@ export function SmsReminderModal({
 
   return (
     <div
-      className="no-print fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4"
+      className="no-print fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="sms-modal-title"
     >
-      <div className="bg-white border border-slate-200 rounded-xl max-w-xl w-full max-h-[90vh] overflow-y-auto shadow-xl">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-t-2xl sm:rounded-xl max-w-xl w-full max-h-[92dvh] sm:max-h-[90vh] overflow-y-auto shadow-xl pb-safe">
+        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-100 flex items-start sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <MessageSquare className="w-5 h-5 text-teal-700 shrink-0" />
             <div>
