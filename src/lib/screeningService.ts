@@ -3,25 +3,37 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
+  type DocumentData,
+  type QueryDocumentSnapshot,
+  type Unsubscribe,
 } from 'firebase/firestore';
 import {
   DEFAULT_CLINIC_SETTINGS,
+  DEFAULT_NOTIFICATION_SETTINGS,
   FIELD_LIMITS,
   type ClinicSettings,
+  type FollowUpStatus,
   type LabResultStatus,
+  type NotificationSettings,
+  type NotificationSource,
   type ScreeningFormData,
   type ScreeningRecord,
   type StaffMember,
+  type TeamNotification,
 } from '../types/screening';
 import { digitsOnly } from '../utils/thaiValidation';
 import { db, handleFirestoreError, OperationType } from './firebase';
@@ -30,6 +42,8 @@ const BOOTSTRAP_ADMIN_EMAIL = 'tibularbell@gmail.com';
 const SCREENINGS_COLLECTION = 'screenings';
 const CLINIC_SETTINGS_PATH = 'settings/clinic';
 const STAFF_COLLECTION = 'staff';
+const NOTIFICATIONS_COLLECTION = 'notifications';
+const NOTIFICATION_SETTINGS_PATH = 'adminSettings/notifications';
 
 function clampStr(value: string, maxLen: number): string {
   return String(value ?? '').trim().slice(0, maxLen);
@@ -106,6 +120,15 @@ function sanitizeScreeningPayload(data: ScreeningFormData) {
         : '',
     labResultDate: clampDateIso(data.labResultDate),
     labResultNote: clampStr(data.labResultNote, FIELD_LIMITS.labResultNote),
+    followUpStatus: (
+      data.followUpStatus === 'pending_contact' ||
+      data.followUpStatus === 'contacted' ||
+      data.followUpStatus === 'unreachable'
+        ? data.followUpStatus
+        : 'not_required'
+    ) as FollowUpStatus,
+    colposcopyDate: clampDateIso(data.colposcopyDate),
+    followUpNote: clampStr(data.followUpNote, FIELD_LIMITS.followUpNote),
   };
 }
 
@@ -164,6 +187,14 @@ function mapDocToRecord(id: string, raw: Record<string, unknown>): ScreeningReco
     hpvGenotype: String(raw.hpvGenotype ?? ''),
     labResultDate: String(raw.labResultDate ?? ''),
     labResultNote: String(raw.labResultNote ?? ''),
+    followUpStatus:
+      raw.followUpStatus === 'pending_contact' ||
+      raw.followUpStatus === 'contacted' ||
+      raw.followUpStatus === 'unreachable'
+        ? raw.followUpStatus
+        : 'not_required',
+    colposcopyDate: String(raw.colposcopyDate ?? ''),
+    followUpNote: String(raw.followUpNote ?? ''),
     submittedByUid: String(raw.submittedByUid ?? ''),
     createdAtMs: createdAt,
     updatedAtMs: updatedAt,
@@ -182,57 +213,117 @@ export async function checkIsStaffAdmin(user: User | null): Promise<boolean> {
   }
 }
 
+function generateNotificationDocId(): string {
+  const randomPart = Math.random().toString(36).slice(2, 8);
+  return `ntf_${Date.now()}_${randomPart}`;
+}
+
+function buildNotificationMessage(clean: {
+  fullName: string;
+  collectionMethod: string;
+  highRiskAge15To29: boolean;
+  clinicName: string;
+}, source: NotificationSource): string {
+  const methodText = clean.collectionMethod === 'self' ? 'เก็บด้วยตนเอง' : 'โดยเจ้าหน้าที่';
+  const sourcePrefix = source === 'public_form' ? 'ลงทะเบียนใหม่' : 'เจ้าหน้าที่บันทึก';
+  const riskText = clean.highRiskAge15To29 ? ' (กลุ่มเสี่ยง 15–29 ปี)' : '';
+  const clinicText = clean.clinicName ? ` · ${clean.clinicName}` : '';
+  return clampStr(
+    `${sourcePrefix}: ${clean.fullName} · ${methodText}${riskText}${clinicText}`,
+    FIELD_LIMITS.notificationMessage,
+  );
+}
+
 export async function createScreeningRecord(
   data: ScreeningFormData,
   currentUser: User | null,
   isAdmin: boolean,
-): Promise<string> {
+): Promise<{ id: string; notificationId: string }> {
   const id = generateScreeningDocId();
+  const notificationId = generateNotificationDocId();
   const docPath = `${SCREENINGS_COLLECTION}/${id}`;
   const clean = sanitizeScreeningPayload(data);
 
-  const payload =
-    currentUser && isAdmin
+  const isStaffEntry = Boolean(currentUser && isAdmin);
+  const notificationSource: NotificationSource = isStaffEntry ? 'staff_entry' : 'public_form';
+
+  const payload = isStaffEntry && currentUser
+    ? {
+        ...clean,
+        submittedByUid: currentUser.uid,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      }
+    : currentUser
       ? {
           ...clean,
+          staffStatus: 'pending' as const,
+          labResultStatus: 'pending' as const,
+          hpvGenotype: '',
+          labResultDate: '',
+          labResultNote: '',
+          followUpStatus: 'not_required' as const,
+          colposcopyDate: '',
+          followUpNote: '',
           submittedByUid: currentUser.uid,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         }
-      : currentUser
-        ? {
-            ...clean,
-            staffStatus: 'pending' as const,
-            labResultStatus: 'pending' as const,
-            hpvGenotype: '',
-            labResultDate: '',
-            labResultNote: '',
-            submittedByUid: currentUser.uid,
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          }
-        : {
-            ...clean,
-            collectionDate: '',
-            authenCode: '',
-            authenDate: '',
-            staffStatus: 'pending' as const,
-            staffSignatureStrokes: '',
-            staffSignedName: '',
-            labResultStatus: 'pending' as const,
-            hpvGenotype: '',
-            labResultDate: '',
-            labResultNote: '',
-            submittedByUid: '',
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-          };
+      : {
+          ...clean,
+          collectionDate: '',
+          authenCode: '',
+          authenDate: '',
+          staffStatus: 'pending' as const,
+          staffSignatureStrokes: '',
+          staffSignedName: '',
+          labResultStatus: 'pending' as const,
+          hpvGenotype: '',
+          labResultDate: '',
+          labResultNote: '',
+          followUpStatus: 'not_required' as const,
+          colposcopyDate: '',
+          followUpNote: '',
+          submittedByUid: '',
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        };
+
+  const notificationPayload = {
+    screeningId: id,
+    type: 'new_submission' as const,
+    source: notificationSource,
+    customerName: clean.fullName,
+    clinicName: clean.clinicName,
+    collectionMethod: clean.collectionMethod,
+    highRiskFlag: clean.highRiskAge15To29,
+    message: buildNotificationMessage(clean, notificationSource),
+    isRead: false,
+    readBy: '',
+    createdAt: serverTimestamp(),
+  };
 
   try {
-    await setDoc(doc(db, SCREENINGS_COLLECTION, id), payload);
-    return id;
+    const batch = writeBatch(db);
+    batch.set(doc(db, SCREENINGS_COLLECTION, id), payload);
+    batch.set(doc(db, NOTIFICATIONS_COLLECTION, notificationId), notificationPayload);
+    await batch.commit();
+    return { id, notificationId };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, docPath);
+  }
+}
+
+export async function fetchScreeningById(id: string): Promise<ScreeningRecord | null> {
+  const cleanId = id.trim();
+  if (!/^[a-zA-Z0-9_-]{1,128}$/.test(cleanId)) return null;
+  const docPath = `${SCREENINGS_COLLECTION}/${cleanId}`;
+  try {
+    const snap = await getDoc(doc(db, SCREENINGS_COLLECTION, cleanId));
+    if (!snap.exists()) return null;
+    return mapDocToRecord(snap.id, snap.data() as Record<string, unknown>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, docPath);
   }
 }
 
@@ -277,6 +368,9 @@ export async function updateScreeningLabResult(
     hpvGenotype: string;
     labResultDate: string;
     labResultNote: string;
+    followUpStatus: FollowUpStatus;
+    colposcopyDate: string;
+    followUpNote: string;
     markSentToLab?: boolean;
   },
 ): Promise<{
@@ -284,6 +378,9 @@ export async function updateScreeningLabResult(
   hpvGenotype: string;
   labResultDate: string;
   labResultNote: string;
+  followUpStatus: FollowUpStatus;
+  colposcopyDate: string;
+  followUpNote: string;
 }> {
   const docPath = `${SCREENINGS_COLLECTION}/${id}`;
   const labResultStatus: LabResultStatus =
@@ -298,6 +395,19 @@ export async function updateScreeningLabResult(
       : '';
   const labResultDate = clampDateIso(labUpdate.labResultDate);
   const labResultNote = clampStr(labUpdate.labResultNote, FIELD_LIMITS.labResultNote);
+  const rawFollowUp: FollowUpStatus =
+    labUpdate.followUpStatus === 'pending_contact' ||
+    labUpdate.followUpStatus === 'contacted' ||
+    labUpdate.followUpStatus === 'unreachable'
+      ? labUpdate.followUpStatus
+      : 'not_required';
+  const followUpStatus: FollowUpStatus =
+    labResultStatus === 'positive' || labResultStatus === 'unsatisfactory'
+      ? rawFollowUp
+      : 'not_required';
+  const colposcopyDate =
+    labResultStatus === 'positive' ? clampDateIso(labUpdate.colposcopyDate) : '';
+  const followUpNote = clampStr(labUpdate.followUpNote, FIELD_LIMITS.followUpNote);
 
   try {
     await updateDoc(doc(db, SCREENINGS_COLLECTION, id), {
@@ -305,12 +415,105 @@ export async function updateScreeningLabResult(
       hpvGenotype,
       labResultDate,
       labResultNote,
+      followUpStatus,
+      colposcopyDate,
+      followUpNote,
       ...(labUpdate.markSentToLab ? { staffStatus: 'sent_to_lab' as const } : {}),
       updatedAt: serverTimestamp(),
     });
-    return { labResultStatus, hpvGenotype, labResultDate, labResultNote };
+    return {
+      labResultStatus,
+      hpvGenotype,
+      labResultDate,
+      labResultNote,
+      followUpStatus,
+      colposcopyDate,
+      followUpNote,
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, docPath);
+  }
+}
+
+export interface BatchLabResultInput {
+  id: string;
+  labResultStatus: LabResultStatus;
+  hpvGenotype: string;
+  labResultDate: string;
+  labResultNote: string;
+  followUpStatus: FollowUpStatus;
+  colposcopyDate: string;
+  followUpNote: string;
+  markSentToLab: boolean;
+}
+
+export async function batchUpdateScreeningLabResults(
+  items: BatchLabResultInput[],
+  onProgress?: (done: number, total: number) => void,
+): Promise<Array<{ id: string } & Omit<BatchLabResultInput, 'id'>>> {
+  const CHUNK_SIZE = 400;
+  const sanitized = items.map((item) => {
+    const labResultStatus: LabResultStatus =
+      item.labResultStatus === 'negative' ||
+      item.labResultStatus === 'positive' ||
+      item.labResultStatus === 'unsatisfactory'
+        ? item.labResultStatus
+        : 'pending';
+    const hpvGenotype =
+      labResultStatus === 'positive'
+        ? clampStr(item.hpvGenotype, FIELD_LIMITS.hpvGenotype)
+        : '';
+    const labResultDate = clampDateIso(item.labResultDate);
+    const labResultNote = clampStr(item.labResultNote, FIELD_LIMITS.labResultNote);
+    const rawFollowUp: FollowUpStatus =
+      item.followUpStatus === 'pending_contact' ||
+      item.followUpStatus === 'contacted' ||
+      item.followUpStatus === 'unreachable'
+        ? item.followUpStatus
+        : 'not_required';
+    const followUpStatus: FollowUpStatus =
+      labResultStatus === 'positive' || labResultStatus === 'unsatisfactory'
+        ? rawFollowUp
+        : 'not_required';
+    const colposcopyDate =
+      labResultStatus === 'positive' ? clampDateIso(item.colposcopyDate) : '';
+    const followUpNote = clampStr(item.followUpNote, FIELD_LIMITS.followUpNote);
+    return {
+      id: item.id,
+      labResultStatus,
+      hpvGenotype,
+      labResultDate,
+      labResultNote,
+      followUpStatus,
+      colposcopyDate,
+      followUpNote,
+      markSentToLab: item.markSentToLab,
+    };
+  });
+
+  try {
+    for (let start = 0; start < sanitized.length; start += CHUNK_SIZE) {
+      const slice = sanitized.slice(start, start + CHUNK_SIZE);
+      const batch = writeBatch(db);
+      for (const entry of slice) {
+        batch.update(doc(db, SCREENINGS_COLLECTION, entry.id), {
+          labResultStatus: entry.labResultStatus,
+          hpvGenotype: entry.hpvGenotype,
+          labResultDate: entry.labResultDate,
+          labResultNote: entry.labResultNote,
+          followUpStatus: entry.followUpStatus,
+          colposcopyDate: entry.colposcopyDate,
+          followUpNote: entry.followUpNote,
+          ...(entry.markSentToLab ? { staffStatus: 'sent_to_lab' as const } : {}),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+      onProgress?.(Math.min(start + slice.length, sanitized.length), sanitized.length);
+    }
+    return sanitized;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, SCREENINGS_COLLECTION);
   }
 }
 
@@ -359,22 +562,108 @@ export async function restoreScreeningRecord(
   }
 }
 
+export const SCREENINGS_PAGE_SIZE = 100;
+export type ScreeningsPageCursor = QueryDocumentSnapshot<DocumentData> | null;
+
+export interface ScreeningsPageResult {
+  records: ScreeningRecord[];
+  lastDoc: ScreeningsPageCursor;
+  hasMore: boolean;
+  totalCount: number | null;
+}
+
+export async function fetchScreeningsPage(params: {
+  currentUser: User | null;
+  isAdmin: boolean;
+  pageSize?: number;
+  cursorDoc?: ScreeningsPageCursor;
+  includeTotalCount?: boolean;
+}): Promise<ScreeningsPageResult> {
+  const {
+    currentUser,
+    isAdmin,
+    pageSize = SCREENINGS_PAGE_SIZE,
+    cursorDoc = null,
+    includeTotalCount = false,
+  } = params;
+  if (!currentUser || !currentUser.emailVerified) {
+    return { records: [], lastDoc: null, hasMore: false, totalCount: 0 };
+  }
+
+  try {
+    const baseQuery = isAdmin
+      ? query(collection(db, SCREENINGS_COLLECTION), orderBy('createdAt', 'desc'))
+      : query(
+          collection(db, SCREENINGS_COLLECTION),
+          where('submittedByUid', '==', currentUser.uid),
+        );
+
+    const pagedQuery = cursorDoc && isAdmin
+      ? query(baseQuery, startAfter(cursorDoc), limit(pageSize))
+      : query(baseQuery, limit(pageSize));
+
+    const [snap, countSnap] = await Promise.all([
+      getDocs(pagedQuery),
+      includeTotalCount
+        ? getCountFromServer(
+            isAdmin
+              ? collection(db, SCREENINGS_COLLECTION)
+              : query(
+                  collection(db, SCREENINGS_COLLECTION),
+                  where('submittedByUid', '==', currentUser.uid),
+                ),
+          ).catch(() => null)
+        : Promise.resolve(null),
+    ]);
+
+    const rows = snap.docs
+      .map((d) => mapDocToRecord(d.id, d.data() as Record<string, unknown>))
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+    const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+    const totalCount = countSnap ? countSnap.data().count : null;
+    const hasMore = isAdmin && snap.docs.length === pageSize;
+
+    return { records: rows, lastDoc, hasMore, totalCount };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, SCREENINGS_COLLECTION);
+  }
+}
+
 export async function fetchScreenings(
   currentUser: User | null,
   isAdmin: boolean,
 ): Promise<ScreeningRecord[]> {
-  if (!currentUser || !currentUser.emailVerified) return [];
+  const result = await fetchScreeningsPage({
+    currentUser,
+    isAdmin,
+    pageSize: SCREENINGS_PAGE_SIZE,
+    includeTotalCount: false,
+  });
+  return result.records;
+}
+
+export async function findPriorScreeningsByNationalId(
+  nationalId: string,
+  excludeId?: string | null,
+): Promise<ScreeningRecord[]> {
+  const cleanId = digitsOnly(nationalId);
+  if (cleanId.length !== 13) return [];
   try {
-    const q = isAdmin
-      ? query(collection(db, SCREENINGS_COLLECTION), orderBy('createdAt', 'desc'), limit(100))
-      : query(
-          collection(db, SCREENINGS_COLLECTION),
-          where('submittedByUid', '==', currentUser.uid),
-          limit(100),
-        );
+    const q = query(
+      collection(db, SCREENINGS_COLLECTION),
+      where('nationalId', '==', cleanId),
+      limit(10),
+    );
     const snap = await getDocs(q);
-    const rows = snap.docs.map((d) => mapDocToRecord(d.id, d.data() as Record<string, unknown>));
-    return rows.sort((a, b) => b.createdAtMs - a.createdAtMs);
+    return snap.docs
+      .map((d) => mapDocToRecord(d.id, d.data() as Record<string, unknown>))
+      .filter((rec) => !excludeId || rec.id !== excludeId)
+      .sort((a, b) => {
+        const dateA = a.collectionDate || '';
+        const dateB = b.collectionDate || '';
+        if (dateA && dateB && dateA !== dateB) return dateB.localeCompare(dateA);
+        return b.createdAtMs - a.createdAtMs;
+      });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, SCREENINGS_COLLECTION);
   }
@@ -462,5 +751,149 @@ export async function removeStaffMember(uid: string): Promise<void> {
     await deleteDoc(doc(db, STAFF_COLLECTION, uid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}
+
+function mapDocToNotification(id: string, raw: Record<string, unknown>): TeamNotification {
+  const createdAt = raw.createdAt instanceof Timestamp ? raw.createdAt.toMillis() : Date.now();
+  return {
+    id,
+    screeningId: String(raw.screeningId ?? ''),
+    type: 'new_submission',
+    source: raw.source === 'staff_entry' ? 'staff_entry' : 'public_form',
+    customerName: String(raw.customerName ?? ''),
+    clinicName: String(raw.clinicName ?? ''),
+    collectionMethod: raw.collectionMethod === 'self' ? 'self' : 'staff',
+    highRiskFlag: Boolean(raw.highRiskFlag),
+    message: String(raw.message ?? ''),
+    isRead: Boolean(raw.isRead),
+    readBy: String(raw.readBy ?? ''),
+    createdAtMs: createdAt,
+  };
+}
+
+export function subscribeTeamNotifications(
+  onData: (items: TeamNotification[], addedLiveItems: TeamNotification[]) => void,
+  onError?: (err: Error) => void,
+): Unsubscribe {
+  let isInitialLoad = true;
+  const q = query(
+    collection(db, NOTIFICATIONS_COLLECTION),
+    orderBy('createdAt', 'desc'),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) =>
+        mapDocToNotification(d.id, d.data() as Record<string, unknown>),
+      );
+      const addedLiveItems = isInitialLoad
+        ? []
+        : snapshot
+            .docChanges()
+            .filter((change) => change.type === 'added')
+            .map((change) =>
+              mapDocToNotification(change.doc.id, change.doc.data() as Record<string, unknown>),
+            );
+      isInitialLoad = false;
+      onData(items, addedLiveItems);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.LIST, NOTIFICATIONS_COLLECTION);
+      } catch (wrapped) {
+        onError?.(wrapped instanceof Error ? wrapped : new Error(String(wrapped)));
+      }
+    },
+  );
+}
+
+export async function markNotificationAsRead(
+  notificationId: string,
+  readerEmail: string,
+): Promise<void> {
+  const docPath = `${NOTIFICATIONS_COLLECTION}/${notificationId}`;
+  try {
+    await updateDoc(doc(db, NOTIFICATIONS_COLLECTION, notificationId), {
+      isRead: true,
+      readBy: clampStr(readerEmail, 150),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, docPath);
+  }
+}
+
+export async function markAllNotificationsAsRead(
+  notificationIds: string[],
+  readerEmail: string,
+): Promise<void> {
+  if (notificationIds.length === 0) return;
+  const safeEmail = clampStr(readerEmail, 150);
+  try {
+    const chunkSize = 400;
+    for (let i = 0; i < notificationIds.length; i += chunkSize) {
+      const batch = writeBatch(db);
+      notificationIds.slice(i, i + chunkSize).forEach((id) => {
+        batch.update(doc(db, NOTIFICATIONS_COLLECTION, id), {
+          isRead: true,
+          readBy: safeEmail,
+        });
+      });
+      await batch.commit();
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, NOTIFICATIONS_COLLECTION);
+  }
+}
+
+export async function deleteNotification(notificationId: string): Promise<void> {
+  const docPath = `${NOTIFICATIONS_COLLECTION}/${notificationId}`;
+  try {
+    await deleteDoc(doc(db, NOTIFICATIONS_COLLECTION, notificationId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, docPath);
+  }
+}
+
+export async function fetchNotificationSettings(): Promise<NotificationSettings> {
+  try {
+    const snap = await getDoc(doc(db, 'adminSettings', 'notifications'));
+    if (!snap.exists()) {
+      return DEFAULT_NOTIFICATION_SETTINGS;
+    }
+    const raw = snap.data() as Record<string, unknown>;
+    return {
+      notifyOnPublicSubmit:
+        typeof raw.notifyOnPublicSubmit === 'boolean' ? raw.notifyOnPublicSubmit : true,
+      notifyOnStaffEntry:
+        typeof raw.notifyOnStaffEntry === 'boolean' ? raw.notifyOnStaffEntry : true,
+      highlightHighRisk:
+        typeof raw.highlightHighRisk === 'boolean' ? raw.highlightHighRisk : true,
+      teamNotifyEmails: String(raw.teamNotifyEmails ?? ''),
+      lineContactNote: String(raw.lineContactNote ?? ''),
+      updatedBy: String(raw.updatedBy ?? ''),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, NOTIFICATION_SETTINGS_PATH);
+  }
+}
+
+export async function saveNotificationSettings(
+  settings: NotificationSettings,
+  userEmail: string,
+): Promise<void> {
+  try {
+    await setDoc(doc(db, 'adminSettings', 'notifications'), {
+      notifyOnPublicSubmit: Boolean(settings.notifyOnPublicSubmit),
+      notifyOnStaffEntry: Boolean(settings.notifyOnStaffEntry),
+      highlightHighRisk: Boolean(settings.highlightHighRisk),
+      teamNotifyEmails: clampStr(settings.teamNotifyEmails, FIELD_LIMITS.teamNotifyEmails),
+      lineContactNote: clampStr(settings.lineContactNote, FIELD_LIMITS.lineContactNote),
+      updatedAt: serverTimestamp(),
+      updatedBy: clampStr(userEmail, 150),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, NOTIFICATION_SETTINGS_PATH);
   }
 }

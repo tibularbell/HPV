@@ -704,7 +704,7 @@ export function PrintableLabReport({
   clinicSettings: ClinicSettings;
 }) {
   return (
-    <div className="print-only-sheet text-black">
+    <div className="print-only-sheet print-a4-form text-black">
       <LabReportView config={config} clinicSettings={clinicSettings} />
     </div>
   );

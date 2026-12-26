@@ -864,7 +864,7 @@ export function FacilityManual({
 export function PrintableFacilityManual({ clinicSettings }: { clinicSettings: ClinicSettings }) {
   const clinicName = clinicSettings.clinicName || 'หน่วยบริการคัดกรองมะเร็งปากมดลูก HPV DNA';
   return (
-    <div className="print-only-sheet text-black space-y-4">
+    <div className="print-only-sheet print-a4-form text-black space-y-4">
       <div className="border-b-2 border-black pb-2.5 flex items-start justify-between gap-4">
         <div>
           <div className="text-[12pt] font-bold">{clinicName}</div>

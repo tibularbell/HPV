@@ -2,6 +2,7 @@ export type CollectionMethod = 'staff' | 'self';
 export type StaffStatus = 'pending' | 'authen_completed' | 'sent_to_lab';
 export type PriorScreeningStatus = 'none' | 'hpv_dna' | 'pap_smear';
 export type LabResultStatus = 'pending' | 'negative' | 'positive' | 'unsatisfactory';
+export type FollowUpStatus = 'not_required' | 'pending_contact' | 'contacted' | 'unreachable';
 
 export type SignaturePoint = [number, number];
 export type SignatureStroke = SignaturePoint[];
@@ -41,6 +42,9 @@ export interface ScreeningFormData {
   hpvGenotype: string;
   labResultDate: string;
   labResultNote: string;
+  followUpStatus: FollowUpStatus;
+  colposcopyDate: string;
+  followUpNote: string;
 }
 
 export interface ScreeningRecord extends ScreeningFormData {
@@ -66,6 +70,33 @@ export interface StaffMember {
   role: 'staff' | 'admin';
 }
 
+export type NotificationType = 'new_submission';
+export type NotificationSource = 'public_form' | 'staff_entry';
+
+export interface TeamNotification {
+  id: string;
+  screeningId: string;
+  type: NotificationType;
+  source: NotificationSource;
+  customerName: string;
+  clinicName: string;
+  collectionMethod: CollectionMethod;
+  highRiskFlag: boolean;
+  message: string;
+  isRead: boolean;
+  readBy: string;
+  createdAtMs: number;
+}
+
+export interface NotificationSettings {
+  notifyOnPublicSubmit: boolean;
+  notifyOnStaffEntry: boolean;
+  highlightHighRisk: boolean;
+  teamNotifyEmails: string;
+  lineContactNote: string;
+  updatedBy?: string;
+}
+
 export const FIELD_LIMITS = {
   collectionDate: 20,
   authenCode: 60,
@@ -88,8 +119,13 @@ export const FIELD_LIMITS = {
   hpvGenotype: 100,
   labResultDate: 20,
   labResultNote: 300,
+  colposcopyDate: 20,
+  followUpNote: 200,
   qrTitle: 120,
   qrUrl: 500,
+  notificationMessage: 300,
+  teamNotifyEmails: 500,
+  lineContactNote: 200,
 } as const;
 
 export const DEFAULT_CLINIC_SETTINGS: ClinicSettings = {
@@ -98,4 +134,12 @@ export const DEFAULT_CLINIC_SETTINGS: ClinicSettings = {
   qrVideoUrl: 'https://www.nci.go.th',
   qrGuideTitle: 'ขั้นตอนแนะนำการเก็บสิ่งส่งตรวจ HPV Self-sampling',
   qrGuideUrl: 'https://www.nhso.go.th',
+};
+
+export const DEFAULT_NOTIFICATION_SETTINGS: NotificationSettings = {
+  notifyOnPublicSubmit: true,
+  notifyOnStaffEntry: true,
+  highlightHighRisk: true,
+  teamNotifyEmails: '',
+  lineContactNote: '',
 };

@@ -34,13 +34,18 @@ interface AnalyticsDashboardProps {
   isAdmin: boolean;
   clinicName: string;
   records: ScreeningRecord[];
+  totalCount?: number | null;
+  hasMore?: boolean;
   isLoading: boolean;
+  isLoadingMore?: boolean;
   onRefresh: () => void;
+  onLoadAll?: () => void;
   onGoToNewForm: () => void;
   onSignIn: () => void;
 }
 
 type MethodScope = 'all' | 'staff' | 'self';
+type AgePreset = 'all' | 'under25' | '25_29' | '30_59' | '60plus' | 'custom';
 
 interface TooltipPayloadItem {
   name?: string;
@@ -112,22 +117,60 @@ export function AnalyticsDashboard({
   isAdmin,
   clinicName,
   records,
+  totalCount = null,
+  hasMore = false,
   isLoading,
+  isLoadingMore = false,
   onRefresh,
+  onLoadAll,
   onGoToNewForm,
   onSignIn,
 }: AnalyticsDashboardProps) {
   const [methodScope, setMethodScope] = useState<MethodScope>('all');
+  const [agePreset, setAgePreset] = useState<AgePreset>('all');
+  const [customMinAge, setCustomMinAge] = useState('');
+  const [customMaxAge, setCustomMaxAge] = useState('');
   const [ageShareChartMode, setAgeShareChartMode] = useState<'pie' | 'bar'>('pie');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
-  const scopeLabel =
+  const activeAgeBounds = useMemo((): { min: number | null; max: number | null; label: string } => {
+    if (agePreset === 'under25') return { min: 0, max: 24, label: 'ต่ำกว่า 25 ปี' };
+    if (agePreset === '25_29') return { min: 25, max: 29, label: '25–29 ปี' };
+    if (agePreset === '30_59') return { min: 30, max: 59, label: '30–59 ปี (กลุ่มเป้าหมายหลัก)' };
+    if (agePreset === '60plus') return { min: 60, max: null, label: '60 ปีขึ้นไป' };
+    if (agePreset === 'custom') {
+      const minNum = customMinAge.trim() === '' ? null : Number(customMinAge);
+      const maxNum = customMaxAge.trim() === '' ? null : Number(customMaxAge);
+      const min = minNum !== null && Number.isFinite(minNum) ? minNum : null;
+      const max = maxNum !== null && Number.isFinite(maxNum) ? maxNum : null;
+      if (min !== null && max !== null) return { min, max, label: `${min}–${max} ปี` };
+      if (min !== null) return { min, max: null, label: `ตั้งแต่ ${min} ปี` };
+      if (max !== null) return { min: null, max, label: `ไม่เกิน ${max} ปี` };
+      return { min: null, max: null, label: 'ทุกช่วงอายุ' };
+    }
+    return { min: null, max: null, label: 'ทุกช่วงอายุ' };
+  }, [agePreset, customMinAge, customMaxAge]);
+
+  const methodScopeLabel =
     methodScope === 'all'
       ? 'ทุกวิธีการเก็บตัวอย่าง'
       : methodScope === 'staff'
         ? 'เก็บสิ่งส่งตรวจโดยเจ้าหน้าที่'
         : 'เก็บสิ่งส่งตรวจด้วยตนเอง (Self-sampling)';
+
+  const scopeLabel =
+    agePreset !== 'all' && activeAgeBounds.label !== 'ทุกช่วงอายุ'
+      ? `${methodScopeLabel} · อายุ ${activeAgeBounds.label}`
+      : methodScopeLabel;
+
+  const hasActiveFilters =
+    methodScope !== 'all' ||
+    agePreset !== 'all' ||
+    Boolean(startDate) ||
+    Boolean(endDate) ||
+    Boolean(customMinAge.trim()) ||
+    Boolean(customMaxAge.trim());
 
   const dateRangeLabel =
     startDate && endDate
@@ -173,6 +216,8 @@ export function AnalyticsDashboard({
   const scopedRecords = useMemo(() => {
     return records.filter((r) => {
       if (methodScope !== 'all' && r.collectionMethod !== methodScope) return false;
+      if (activeAgeBounds.min !== null && (r.age || 0) < activeAgeBounds.min) return false;
+      if (activeAgeBounds.max !== null && (r.age || 0) > activeAgeBounds.max) return false;
       if (startDate || endDate) {
         const serviceIso = r.collectionDate || toLocalIsoDate(r.createdAtMs);
         if (startDate && serviceIso < startDate) return false;
@@ -180,7 +225,7 @@ export function AnalyticsDashboard({
       }
       return true;
     });
-  }, [records, methodScope, startDate, endDate]);
+  }, [records, methodScope, activeAgeBounds, startDate, endDate]);
 
   const exportOptions = useMemo(
     () => ({
@@ -427,6 +472,24 @@ export function AnalyticsDashboard({
                   ? 'วิเคราะห์จากฐานข้อมูลผู้รับบริการทั้งหมดของสถานพยาบาล'
                   : 'วิเคราะห์จากรายการที่ท่านเป็นผู้บันทึก'}
               </p>
+              {hasMore && (
+                <div className="no-print mt-2 inline-flex flex-wrap items-center gap-2 text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+                  <span className="tabular-nums">
+                    คำนวณจาก {records.length} รายการล่าสุด
+                    {totalCount !== null ? ` จากทั้งหมด ${totalCount} รายการ` : ''}
+                  </span>
+                  {onLoadAll && (
+                    <button
+                      type="button"
+                      disabled={isLoadingMore}
+                      onClick={onLoadAll}
+                      className="font-semibold underline hover:text-amber-950 disabled:opacity-60 whitespace-nowrap"
+                    >
+                      {isLoadingMore ? 'กำลังโหลด...' : 'โหลดข้อมูลทั้งหมด'}
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           </div>
 
@@ -572,6 +635,93 @@ export function AnalyticsDashboard({
               </button>
             )}
           </div>
+
+          {/* Age Group & Custom Age Range Filter Row */}
+          <div className="pt-2.5 border-t border-slate-200/70 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium text-slate-700 mr-1 whitespace-nowrap">
+                ตัวกรองช่วงอายุ:
+              </span>
+              {(
+                [
+                  { id: 'all', label: 'ทุกช่วงอายุ' },
+                  { id: 'under25', label: '< 25 ปี' },
+                  { id: '25_29', label: '25–29 ปี' },
+                  { id: '30_59', label: '30–59 ปี' },
+                  { id: '60plus', label: '60+ ปี' },
+                  { id: 'custom', label: 'กำหนดเอง' },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => {
+                    setAgePreset(preset.id);
+                    if (preset.id !== 'custom') {
+                      setCustomMinAge('');
+                      setCustomMaxAge('');
+                    }
+                  }}
+                  className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border transition-colors whitespace-nowrap ${
+                    agePreset === preset.id
+                      ? 'bg-teal-700 text-white border-teal-700'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {agePreset === 'custom' && (
+                <div className="flex items-center gap-1.5 text-xs text-slate-600">
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    inputMode="numeric"
+                    value={customMinAge}
+                    onChange={(e) => setCustomMinAge(e.target.value)}
+                    placeholder="ต่ำสุด"
+                    aria-label="อายุต่ำสุด"
+                    className="w-20 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 tabular-nums"
+                  />
+                  <span>–</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={120}
+                    inputMode="numeric"
+                    value={customMaxAge}
+                    onChange={(e) => setCustomMaxAge(e.target.value)}
+                    placeholder="สูงสุด"
+                    aria-label="อายุสูงสุด"
+                    className="w-20 px-2.5 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-teal-500/30 focus:border-teal-600 tabular-nums"
+                  />
+                  <span>ปี</span>
+                </div>
+              )}
+
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMethodScope('all');
+                    setAgePreset('all');
+                    setCustomMinAge('');
+                    setCustomMaxAge('');
+                    setStartDate('');
+                    setEndDate('');
+                  }}
+                  className="inline-flex items-center justify-center gap-1 px-3 py-1.5 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg hover:bg-rose-100 transition-colors whitespace-nowrap shrink-0"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>ล้างตัวกรองทั้งหมด</span>
+                </button>
+              )}
+            </div>
+          </div>
         </div>
 
         {/* 4-column KPI Strip */}
@@ -640,12 +790,12 @@ export function AnalyticsDashboard({
           <p className="text-sm font-medium text-slate-800">
             {records.length === 0
               ? 'ยังไม่มีข้อมูลสำหรับการวิเคราะห์สถิติ'
-              : 'ไม่พบข้อมูลในวิธีเก็บตัวอย่างที่เลือก'}
+              : 'ไม่พบข้อมูลที่ตรงกับตัวกรองที่เลือก'}
           </p>
           <p className="text-xs text-slate-500">
             {records.length === 0
               ? 'เมื่อมีการบันทึกแบบฟอร์มคัดกรอง กราฟวิเคราะห์จะปรากฏขึ้นโดยอัตโนมัติ'
-              : 'ลองเปลี่ยนตัวกรองด้านบนเป็น "ทุกวิธี" เพื่อดูภาพรวมทั้งหมด'}
+              : 'ลองปรับวิธีเก็บตัวอย่าง ช่วงอายุ หรือช่วงวันที่ด้านบนเพื่อดูข้อมูลทั้งหมด'}
           </p>
           {records.length === 0 && (
             <button

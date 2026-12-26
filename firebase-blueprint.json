@@ -178,6 +178,22 @@
           "maxLength": 300,
           "description": "หมายเหตุผลการตรวจแล็บและแนวทางติดตาม"
         },
+        "followUpStatus": {
+          "type": "string",
+          "enum": ["not_required", "pending_contact", "contacted", "unreachable"],
+          "description": "สถานะการโทรแจ้งและติดตามเคสผิดปกติ"
+        },
+        "colposcopyDate": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$",
+          "description": "วันนัดส่องกล้องปากมดลูก Colposcopy (YYYY-MM-DD)"
+        },
+        "followUpNote": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "หมายเหตุการติดตามหรือการโทรแจ้งผู้รับบริการ"
+        },
         "submittedByUid": {
           "type": "string",
           "maxLength": 128,
@@ -315,6 +331,131 @@
         }
       },
       "required": ["uid", "email", "displayName", "role", "createdAt"]
+    },
+    "TeamNotification": {
+      "title": "TeamNotification",
+      "description": "เหตุการณ์แจ้งเตือนทีมงานอัตโนมัติเมื่อมีผู้กรอกข้อมูลแบบฟอร์มเข้ามาใหม่",
+      "type": "object",
+      "properties": {
+        "screeningId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "รหัสเอกสารระเบียนคัดกรองที่เกี่ยวข้อง"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["new_submission"],
+          "description": "ประเภทการแจ้งเตือน"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["public_form", "staff_entry"],
+          "description": "แหล่งที่มาของการส่งข้อมูล"
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150,
+          "description": "ชื่อ-นามสกุลผู้รับบริการสำหรับการคัดกรองเบื้องต้น"
+        },
+        "clinicName": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "ชื่อโรงพยาบาลหรือคลินิก"
+        },
+        "collectionMethod": {
+          "type": "string",
+          "enum": ["staff", "self"],
+          "description": "ลักษณะการเก็บตัวอย่าง"
+        },
+        "highRiskFlag": {
+          "type": "boolean",
+          "description": "แจ้งเตือนกรณีอายุ 15-29 ปี มีความเสี่ยงสูง"
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 300,
+          "description": "ข้อความสรุปสำหรับแจ้งเตือนทีมงาน"
+        },
+        "isRead": {
+          "type": "boolean",
+          "description": "สถานะการเปิดอ่านโดยทีมงาน"
+        },
+        "readBy": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "อีเมลเจ้าหน้าที่ผู้เปิดอ่านล่าสุด"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "วันเวลาที่เกิดการแจ้งเตือน"
+        }
+      },
+      "required": [
+        "screeningId",
+        "type",
+        "source",
+        "customerName",
+        "clinicName",
+        "collectionMethod",
+        "highRiskFlag",
+        "message",
+        "isRead",
+        "readBy",
+        "createdAt"
+      ]
+    },
+    "NotificationSettings": {
+      "title": "NotificationSettings",
+      "description": "การตั้งค่าการแจ้งเตือนทีมงานอัตโนมัติ (เฉพาะผู้ดูแลระบบและเจ้าหน้าที่)",
+      "type": "object",
+      "properties": {
+        "notifyOnPublicSubmit": {
+          "type": "boolean",
+          "description": "แจ้งเตือนเมื่อมีผู้กรอกแบบฟอร์มสาธารณะเข้ามาใหม่"
+        },
+        "notifyOnStaffEntry": {
+          "type": "boolean",
+          "description": "แจ้งเตือนเมื่อมีเจ้าหน้าที่บันทึกข้อมูลใหม่"
+        },
+        "highlightHighRisk": {
+          "type": "boolean",
+          "description": "เน้นแจ้งเตือนเป็นพิเศษสำหรับกลุ่มเสี่ยงสูงอายุ 15-29 ปี"
+        },
+        "teamNotifyEmails": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "รายชื่ออีเมลทีมงานสำหรับส่งต่อแจ้งเตือน (คั่นด้วยจุลภาค)"
+        },
+        "lineContactNote": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "ชื่อกลุ่ม LINE หรือช่องทางประสานงานหลักของทีม"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "เวลาที่อัปเดตล่าสุด"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 150,
+          "description": "อีเมลผู้อัปเดตล่าสุด"
+        }
+      },
+      "required": [
+        "notifyOnPublicSubmit",
+        "notifyOnStaffEntry",
+        "highlightHighRisk",
+        "teamNotifyEmails",
+        "lineContactNote",
+        "updatedAt",
+        "updatedBy"
+      ]
     }
   },
   "firestore": {
@@ -329,6 +470,14 @@
     "/staff/{staffUid}": {
       "schema": { "$ref": "#/entities/StaffMember" },
       "description": "บัญชีเจ้าหน้าที่ที่ได้รับสิทธิ์เข้าถึงข้อมูลผู้รับบริการ"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/TeamNotification" },
+      "description": "รายการแจ้งเตือนทีมงานแบบเรียลไทม์เมื่อมีการส่งข้อมูลใหม่"
+    },
+    "/adminSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/NotificationSettings" },
+      "description": "การตั้งค่าช่องทางและเงื่อนไขการแจ้งเตือนทีมงาน (เฉพาะเจ้าหน้าที่)"
     }
   }
 }

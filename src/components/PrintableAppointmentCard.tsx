@@ -353,7 +353,7 @@ export function PrintableAppointmentCard({
   return (
     <div
       className={`print-only-sheet text-black ${
-        config.layout === 'a5' ? 'print-a5-sheet' : ''
+        config.layout === 'a5' ? 'print-a5-sheet' : 'print-a4-form'
       }`}
     >
       <AppointmentCardView {...config} clinicSettings={clinicSettings} isPrintMode />

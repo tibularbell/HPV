@@ -1,7 +1,8 @@
-import { FlaskConical, Save, X } from 'lucide-react';
+import { FlaskConical, PhoneCall, Save, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import {
   FIELD_LIMITS,
+  type FollowUpStatus,
   type LabResultStatus,
   type ScreeningRecord,
 } from '../types/screening';
@@ -19,6 +20,9 @@ interface LabResultModalProps {
       hpvGenotype: string;
       labResultDate: string;
       labResultNote: string;
+      followUpStatus: FollowUpStatus;
+      colposcopyDate: string;
+      followUpNote: string;
       markSentToLab: boolean;
     },
   ) => Promise<void>;
@@ -45,6 +49,9 @@ export function LabResultModal({ isOpen, record, onClose, onSave }: LabResultMod
   const [hpvGenotype, setHpvGenotype] = useState('');
   const [labResultDate, setLabResultDate] = useState('');
   const [labResultNote, setLabResultNote] = useState('');
+  const [followUpStatus, setFollowUpStatus] = useState<FollowUpStatus>('not_required');
+  const [colposcopyDate, setColposcopyDate] = useState('');
+  const [followUpNote, setFollowUpNote] = useState('');
   const [markSentToLab, setMarkSentToLab] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
@@ -55,6 +62,14 @@ export function LabResultModal({ isOpen, record, onClose, onSave }: LabResultMod
     setHpvGenotype(record.hpvGenotype);
     setLabResultDate(record.labResultDate || getLocalTodayIsoDate());
     setLabResultNote(record.labResultNote);
+    setFollowUpStatus(
+      record.followUpStatus === 'not_required' &&
+        (record.labResultStatus === 'positive' || record.labResultStatus === 'unsatisfactory')
+        ? 'pending_contact'
+        : record.followUpStatus,
+    );
+    setColposcopyDate(record.colposcopyDate || '');
+    setFollowUpNote(record.followUpNote || '');
     setMarkSentToLab(record.staffStatus !== 'sent_to_lab');
     setErrorMsg('');
   }, [isOpen, record]);
@@ -69,6 +84,12 @@ export function LabResultModal({ isOpen, record, onClose, onSave }: LabResultMod
     }
     if (next !== 'positive') {
       setHpvGenotype('');
+      setColposcopyDate('');
+    }
+    if (next === 'positive' || next === 'unsatisfactory') {
+      setFollowUpStatus((prev) => (prev === 'not_required' ? 'pending_contact' : prev));
+    } else {
+      setFollowUpStatus('not_required');
     }
   }
 
@@ -80,11 +101,20 @@ export function LabResultModal({ isOpen, record, onClose, onSave }: LabResultMod
     setIsSaving(true);
     setErrorMsg('');
     try {
+      const normalizedFollowUp: FollowUpStatus =
+        labResultStatus === 'positive' || labResultStatus === 'unsatisfactory'
+          ? followUpStatus === 'not_required'
+            ? 'pending_contact'
+            : followUpStatus
+          : 'not_required';
       await onSave(record!.id, {
         labResultStatus,
         hpvGenotype: labResultStatus === 'positive' ? hpvGenotype.trim() : '',
         labResultDate: labResultStatus === 'pending' ? '' : labResultDate,
         labResultNote: labResultNote.trim(),
+        followUpStatus: normalizedFollowUp,
+        colposcopyDate: labResultStatus === 'positive' ? colposcopyDate : '',
+        followUpNote: followUpNote.trim(),
         markSentToLab: markSentToLab && labResultStatus !== 'pending',
       });
       onClose();
@@ -266,6 +296,83 @@ export function LabResultModal({ isOpen, record, onClose, onSave }: LabResultMod
               className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
             />
           </div>
+
+          {/* Lightweight Follow-up Tracking for Positive / Unsatisfactory */}
+          {(labResultStatus === 'positive' || labResultStatus === 'unsatisfactory') && (
+            <div className="p-3.5 rounded-lg border border-slate-200 bg-slate-50/70 space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <PhoneCall className="w-3.5 h-3.5 text-teal-700" />
+                <span>
+                  {labResultStatus === 'positive'
+                    ? 'ติดตามการโทรแจ้งผลและวันนัดส่องกล้อง (Colposcopy)'
+                    : 'ติดตามการโทรแจ้งนัดเก็บสิ่งส่งตรวจใหม่'}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(
+                  [
+                    {
+                      id: 'pending_contact',
+                      label: 'รอโทรแจ้ง',
+                      activeCls: 'border-amber-600 bg-amber-50 text-amber-900 font-semibold',
+                    },
+                    {
+                      id: 'contacted',
+                      label: 'โทรแจ้งเรียบร้อย',
+                      activeCls: 'border-emerald-600 bg-emerald-50 text-emerald-900 font-semibold',
+                    },
+                    {
+                      id: 'unreachable',
+                      label: 'ติดต่อไม่ได้',
+                      activeCls: 'border-rose-600 bg-rose-50 text-rose-900 font-semibold',
+                    },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setFollowUpStatus(opt.id)}
+                    className={`px-3 py-2 text-xs rounded-lg border text-center transition-colors ${
+                      followUpStatus === opt.id
+                        ? opt.activeCls
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              {labResultStatus === 'positive' && (
+                <div>
+                  <label className="block text-xs font-medium text-slate-700 mb-1">
+                    วันนัดส่องกล้องปากมดลูก Colposcopy (วัน เดือน ปี พ.ศ.)
+                  </label>
+                  <ThaiDateInput
+                    value={colposcopyDate}
+                    showTodayButton
+                    onChange={setColposcopyDate}
+                    ariaLabel="วันนัดส่องกล้องปากมดลูก"
+                  />
+                </div>
+              )}
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  บันทึกการติดต่อ / โรงพยาบาลที่ส่งต่อ (สั้นๆ)
+                </label>
+                <input
+                  type="text"
+                  maxLength={FIELD_LIMITS.followUpNote}
+                  value={followUpNote}
+                  onChange={(e) => setFollowUpNote(e.target.value)}
+                  placeholder="เช่น โทรแจ้งแล้ว นัดส่องกล้อง รพ.จังหวัด หรือ ฝากเบอร์ญาติ"
+                  className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+                />
+              </div>
+            </div>
+          )}
 
           {record.staffStatus !== 'sent_to_lab' && labResultStatus !== 'pending' && (
             <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none pt-1">

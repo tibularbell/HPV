@@ -17,12 +17,14 @@ import {
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useMemo, useState } from 'react';
+import { findPriorScreeningsByNationalId } from '../lib/screeningService';
 import {
   FIELD_LIMITS,
   type ClinicSettings,
   type LabResultStatus,
   type PriorScreeningStatus,
   type ScreeningFormData,
+  type ScreeningRecord,
   type StaffStatus,
 } from '../types/screening';
 import {
@@ -53,6 +55,7 @@ interface ScreeningFormProps {
   onPrintAppointmentCard: (intervalYears: 1 | 5) => void;
   onPrintSpecimenLabel: (preferredSize?: 'thermal_50x30' | 'sheet_860x1400') => void;
   onRequestStaffSignIn: () => void;
+  onOpenExistingRecord?: (record: ScreeningRecord) => void;
 }
 
 const CONTRACEPTION_PRESETS = [
@@ -88,9 +91,12 @@ export function ScreeningForm({
   onPrintAppointmentCard,
   onPrintSpecimenLabel,
   onRequestStaffSignIn,
+  onOpenExistingRecord,
 }: ScreeningFormProps) {
   const [validationError, setValidationError] = useState<string>('');
   const [idChecksumWarning, setIdChecksumWarning] = useState<boolean>(false);
+  const [duplicateRecords, setDuplicateRecords] = useState<ScreeningRecord[]>([]);
+  const [checkingDuplicate, setCheckingDuplicate] = useState<boolean>(false);
   const [followUpMode, setFollowUpMode] = useState<'auto' | '5y' | '1y'>('auto');
   const [smsModalOpen, setSmsModalOpen] = useState(false);
   const [lastSmsNotice, setLastSmsNotice] = useState('');
@@ -121,6 +127,36 @@ export function ScreeningForm({
       setIdChecksumWarning(false);
     }
   }, [formData.nationalId]);
+
+  // Duplicate & 5-year prior screening alert (strictly staff/admin only to protect PII)
+  useEffect(() => {
+    const clean = digitsOnly(formData.nationalId);
+    if (!currentUser || !isAdmin || clean.length !== 13) {
+      setDuplicateRecords([]);
+      setCheckingDuplicate(false);
+      return;
+    }
+
+    let cancelled = false;
+    setCheckingDuplicate(true);
+    const timer = setTimeout(() => {
+      findPriorScreeningsByNationalId(clean, editingId)
+        .then((matches) => {
+          if (!cancelled) setDuplicateRecords(matches);
+        })
+        .catch(() => {
+          if (!cancelled) setDuplicateRecords([]);
+        })
+        .finally(() => {
+          if (!cancelled) setCheckingDuplicate(false);
+        });
+    }, 350);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [formData.nationalId, currentUser, isAdmin, editingId]);
 
   function updateField<K extends keyof ScreeningFormData>(key: K, value: ScreeningFormData[K]) {
     setValidationError('');
@@ -602,6 +638,68 @@ export function ScreeningForm({
                 เลขบัตร 13 หลักนี้ไม่ตรงตามหลักตรวจสอบมาตรฐาน กรุณาทบทวนอีกครั้ง
               </p>
             )}
+            {checkingDuplicate && (
+              <p className="text-xs text-slate-500 mt-1">
+                กำลังตรวจสอบประวัติคัดกรองในรอบ 5 ปี...
+              </p>
+            )}
+            {!checkingDuplicate && duplicateRecords.length > 0 && (() => {
+              const latest = duplicateRecords[0];
+              const latestIso =
+                latest.collectionDate ||
+                new Date(latest.createdAtMs).toISOString().slice(0, 10);
+              const yearsAgo =
+                (Date.now() - new Date(`${latestIso}T00:00:00`).getTime()) /
+                (365.25 * 86_400_000);
+              const within5Years = Number.isFinite(yearsAgo) && yearsAgo <= 5;
+              const resultLabel =
+                latest.labResultStatus === 'positive'
+                  ? `Positive (${latest.hpvGenotype || 'พบเชื้อ'})`
+                  : latest.labResultStatus === 'negative'
+                    ? 'Negative (ไม่พบเชื้อ)'
+                    : latest.labResultStatus === 'unsatisfactory'
+                      ? 'สิ่งส่งตรวจไม่เหมาะสม'
+                      : 'รอผลแล็บ';
+              return (
+                <div
+                  className={`mt-2 p-3 rounded-lg border text-xs space-y-1.5 ${
+                    within5Years
+                      ? 'bg-rose-50 border-rose-200 text-rose-950'
+                      : 'bg-amber-50 border-amber-200 text-amber-950'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-start gap-1.5 font-semibold">
+                      <AlertTriangle
+                        className={`w-3.5 h-3.5 shrink-0 mt-0.5 ${
+                          within5Years ? 'text-rose-600' : 'text-amber-600'
+                        }`}
+                      />
+                      <span>
+                        {within5Years
+                          ? `พบประวัติซ้ำในรอบ 5 ปี (${duplicateRecords.length} รายการ)`
+                          : `พบเลขบัตรนี้เคยลงทะเบียนแล้ว (${duplicateRecords.length} รายการ)`}
+                      </span>
+                    </div>
+                    {onOpenExistingRecord && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenExistingRecord(latest)}
+                        className="underline font-semibold whitespace-nowrap shrink-0 hover:opacity-80"
+                      >
+                        เปิดประวัติเดิม
+                      </button>
+                    )}
+                  </div>
+                  <div className="opacity-90 leading-relaxed">
+                    ล่าสุด: {latest.fullName} · วันที่{' '}
+                    <span className="font-mono-tabular">{formatThaiDate(latestIso)}</span> · ผล:{' '}
+                    <span className="font-medium">{resultLabel}</span>
+                    {latest.hn ? ` · HN ${latest.hn}` : ''}
+                  </div>
+                </div>
+              );
+            })()}
           </div>
 
           <div>
@@ -1172,7 +1270,11 @@ export function ScreeningForm({
         <div className="pt-4 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div className="flex items-center gap-2 text-xs text-slate-500">
             <CheckCircle2 className="w-4 h-4 text-teal-600 shrink-0" />
-            <span>ข้อมูลจะถูกบันทึกเข้าสู่ระบบคลาวด์ของสถานพยาบาลทันทีที่กดส่งแบบฟอร์ม</span>
+            <span>
+              {editingId
+                ? 'บันทึกการแก้ไขลงฐานข้อมูลคลาวด์ทันที'
+                : 'ข้อมูลจะบันทึกเข้าฐานข้อมูลและแจ้งเตือนทีมงานอัตโนมัติทันทีที่กดส่ง'}
+            </span>
           </div>
 
           <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5 shrink-0 w-full sm:w-auto">
@@ -1206,7 +1308,9 @@ export function ScreeningForm({
                   ? 'กำลังบันทึก...'
                   : editingId
                     ? 'บันทึกการแก้ไข'
-                    : 'บันทึกข้อมูลอัตโนมัติ'}
+                    : isAdmin
+                      ? 'บันทึกข้อมูลและแจ้งเตือนทีม'
+                      : 'ส่งข้อมูลและแจ้งเตือนทีมงาน'}
               </span>
             </button>
 

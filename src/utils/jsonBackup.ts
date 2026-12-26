@@ -150,6 +150,16 @@ function normalizeRecord(raw: unknown): ScreeningRecord | null {
       ? asStr(obj.labResultDate, FIELD_LIMITS.labResultDate)
       : '',
     labResultNote: asStr(obj.labResultNote, FIELD_LIMITS.labResultNote),
+    followUpStatus:
+      obj.followUpStatus === 'pending_contact' ||
+      obj.followUpStatus === 'contacted' ||
+      obj.followUpStatus === 'unreachable'
+        ? obj.followUpStatus
+        : 'not_required',
+    colposcopyDate: /^\d{4}-\d{2}-\d{2}$/.test(asStr(obj.colposcopyDate, FIELD_LIMITS.colposcopyDate))
+      ? asStr(obj.colposcopyDate, FIELD_LIMITS.colposcopyDate)
+      : '',
+    followUpNote: asStr(obj.followUpNote, FIELD_LIMITS.followUpNote),
     submittedByUid: asStr(obj.submittedByUid, 128),
     createdAtMs: Number(obj.createdAtMs) || Date.now(),
     updatedAtMs: Number(obj.updatedAtMs) || Date.now(),

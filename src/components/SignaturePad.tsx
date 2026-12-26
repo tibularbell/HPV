@@ -29,12 +29,15 @@ export function SignaturePad({
 }: SignaturePadProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [strokes, setStrokes] = useState<SignatureStroke[]>(() => parseStrokes(value));
+  const strokesRef = useRef<SignatureStroke[]>(strokes);
   const activeStrokeRef = useRef<SignatureStroke | null>(null);
   const isDrawingRef = useRef(false);
 
   // Sync external reset or loaded record
   useEffect(() => {
-    setStrokes(parseStrokes(value));
+    const parsed = parseStrokes(value);
+    strokesRef.current = parsed;
+    setStrokes(parsed);
   }, [value]);
 
   // Redraw canvas whenever strokes change
@@ -94,8 +97,11 @@ export function SignaturePad({
     e.currentTarget.setPointerCapture(e.pointerId);
     isDrawingRef.current = true;
     const pt = getScaledPoint(e);
-    activeStrokeRef.current = [pt];
-    setStrokes((prev) => [...prev, [pt]]);
+    const newStroke: SignatureStroke = [pt];
+    activeStrokeRef.current = newStroke;
+    const next = [...strokesRef.current, newStroke];
+    strokesRef.current = next;
+    setStrokes(next);
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLCanvasElement>) {
@@ -109,33 +115,30 @@ export function SignaturePad({
     }
     const updatedStroke = [...current, pt];
     activeStrokeRef.current = updatedStroke;
-    setStrokes((prev) => {
-      if (prev.length === 0) return [updatedStroke];
-      const next = [...prev];
-      next[next.length - 1] = updatedStroke;
-      return next;
-    });
+    const prev = strokesRef.current;
+    const next = prev.length === 0 ? [updatedStroke] : [...prev.slice(0, -1), updatedStroke];
+    strokesRef.current = next;
+    setStrokes(next);
   }
 
   function finishStroke() {
     if (!isDrawingRef.current) return;
     isDrawingRef.current = false;
     activeStrokeRef.current = null;
-    setStrokes((prev) => {
-      onChange(serializeStrokesBounded(prev));
-      return prev;
-    });
+    onChange(serializeStrokesBounded(strokesRef.current));
   }
 
   function handleUndo() {
-    if (disabled || strokes.length === 0) return;
-    const next = strokes.slice(0, -1);
+    if (disabled || strokesRef.current.length === 0) return;
+    const next = strokesRef.current.slice(0, -1);
+    strokesRef.current = next;
     setStrokes(next);
     onChange(serializeStrokesBounded(next));
   }
 
   function handleClear() {
     if (disabled) return;
+    strokesRef.current = [];
     setStrokes([]);
     onChange('');
   }

@@ -53,6 +53,7 @@ service cloud.firestore {
         'priorScreeningDetails', 'patientSignatureStrokes',
         'staffSignatureStrokes', 'patientSignedName', 'staffSignedName',
         'labResultStatus', 'hpvGenotype', 'labResultDate', 'labResultNote',
+        'followUpStatus', 'colposcopyDate', 'followUpNote',
         'submittedByUid', 'createdAt', 'updatedAt'
       ]) &&
       data.collectionMethod in ['staff', 'self'] &&
@@ -89,6 +90,9 @@ service cloud.firestore {
       (!('hpvGenotype' in data) || (data.hpvGenotype is string && data.hpvGenotype.size() <= 100)) &&
       (!('labResultDate' in data) || (data.labResultDate is string && data.labResultDate.size() <= 20 && data.labResultDate.matches('^(\\d{4}-\\d{2}-\\d{2})?$'))) &&
       (!('labResultNote' in data) || (data.labResultNote is string && data.labResultNote.size() <= 300)) &&
+      (!('followUpStatus' in data) || data.followUpStatus in ['not_required', 'pending_contact', 'contacted', 'unreachable']) &&
+      (!('colposcopyDate' in data) || (data.colposcopyDate is string && data.colposcopyDate.size() <= 20 && data.colposcopyDate.matches('^(\\d{4}-\\d{2}-\\d{2})?$'))) &&
+      (!('followUpNote' in data) || (data.followUpNote is string && data.followUpNote.size() <= 200)) &&
       data.submittedByUid is string && data.submittedByUid.size() <= 128 &&
       data.createdAt is timestamp &&
       data.updatedAt is timestamp;
@@ -143,7 +147,10 @@ service cloud.firestore {
             (!('labResultStatus' in incoming()) || incoming().labResultStatus == 'pending') &&
             (!('hpvGenotype' in incoming()) || incoming().hpvGenotype == '') &&
             (!('labResultDate' in incoming()) || incoming().labResultDate == '') &&
-            (!('labResultNote' in incoming()) || incoming().labResultNote == '')
+            (!('labResultNote' in incoming()) || incoming().labResultNote == '') &&
+            (!('followUpStatus' in incoming()) || incoming().followUpStatus == 'not_required') &&
+            (!('colposcopyDate' in incoming()) || incoming().colposcopyDate == '') &&
+            (!('followUpNote' in incoming()) || incoming().followUpNote == '')
           ) ||
           (
             request.auth == null &&
@@ -157,7 +164,10 @@ service cloud.firestore {
             (!('labResultStatus' in incoming()) || incoming().labResultStatus == 'pending') &&
             (!('hpvGenotype' in incoming()) || incoming().hpvGenotype == '') &&
             (!('labResultDate' in incoming()) || incoming().labResultDate == '') &&
-            (!('labResultNote' in incoming()) || incoming().labResultNote == '')
+            (!('labResultNote' in incoming()) || incoming().labResultNote == '') &&
+            (!('followUpStatus' in incoming()) || incoming().followUpStatus == 'not_required') &&
+            (!('colposcopyDate' in incoming()) || incoming().colposcopyDate == '') &&
+            (!('followUpNote' in incoming()) || incoming().followUpNote == '')
           )
         );
 
@@ -177,6 +187,7 @@ service cloud.firestore {
             'priorScreeningDetails', 'patientSignatureStrokes',
             'staffSignatureStrokes', 'patientSignedName', 'staffSignedName',
             'labResultStatus', 'hpvGenotype', 'labResultDate', 'labResultNote',
+            'followUpStatus', 'colposcopyDate', 'followUpNote',
             'updatedAt'
           ])) ||
           (existing().submittedByUid == request.auth.uid &&
@@ -204,6 +215,46 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function isValidNotification(data) {
+      return data.keys().hasAll([
+        'screeningId', 'type', 'source', 'customerName', 'clinicName',
+        'collectionMethod', 'highRiskFlag', 'message', 'isRead', 'readBy',
+        'createdAt'
+      ]) && data.keys().hasOnly([
+        'screeningId', 'type', 'source', 'customerName', 'clinicName',
+        'collectionMethod', 'highRiskFlag', 'message', 'isRead', 'readBy',
+        'createdAt'
+      ]) &&
+      isValidId(data.screeningId) &&
+      data.type == 'new_submission' &&
+      data.source in ['public_form', 'staff_entry'] &&
+      data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 150 &&
+      data.clinicName is string && data.clinicName.size() <= 150 &&
+      data.collectionMethod in ['staff', 'self'] &&
+      data.highRiskFlag is bool &&
+      data.message is string && data.message.size() >= 1 && data.message.size() <= 300 &&
+      data.isRead is bool &&
+      data.readBy is string && data.readBy.size() <= 150 &&
+      data.createdAt is timestamp;
+    }
+
+    function isValidNotificationSettings(data) {
+      return data.keys().hasAll([
+        'notifyOnPublicSubmit', 'notifyOnStaffEntry', 'highlightHighRisk',
+        'teamNotifyEmails', 'lineContactNote', 'updatedAt', 'updatedBy'
+      ]) && data.keys().hasOnly([
+        'notifyOnPublicSubmit', 'notifyOnStaffEntry', 'highlightHighRisk',
+        'teamNotifyEmails', 'lineContactNote', 'updatedAt', 'updatedBy'
+      ]) &&
+      data.notifyOnPublicSubmit is bool &&
+      data.notifyOnStaffEntry is bool &&
+      data.highlightHighRisk is bool &&
+      data.teamNotifyEmails is string && data.teamNotifyEmails.size() <= 500 &&
+      data.lineContactNote is string && data.lineContactNote.size() <= 200 &&
+      data.updatedAt is timestamp &&
+      data.updatedBy is string && data.updatedBy.size() <= 150;
+    }
+
     match /staff/{staffUid} {
       allow get: if isValidId(staffUid) && (
         isAdmin() ||
@@ -223,6 +274,66 @@ service cloud.firestore {
         incoming().uid == existing().uid &&
         incoming().diff(existing()).affectedKeys().hasOnly(['email', 'displayName', 'role']);
       allow delete: if isValidId(staffUid) && isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isAdmin();
+      allow list: if isAdmin();
+
+      allow create: if isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().isRead == false &&
+        incoming().readBy == '' &&
+        incoming().createdAt == request.time &&
+        existsAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)) && (
+          (
+            isAdmin() &&
+            incoming().source in ['staff_entry', 'public_form']
+          ) ||
+          (
+            isVerifiedUser() &&
+            incoming().source == 'public_form' &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.submittedByUid == request.auth.uid &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.fullName == incoming().customerName &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.collectionMethod == incoming().collectionMethod &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.highRiskAge15To29 == incoming().highRiskFlag
+          ) ||
+          (
+            request.auth == null &&
+            incoming().source == 'public_form' &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.submittedByUid == '' &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.fullName == incoming().customerName &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.collectionMethod == incoming().collectionMethod &&
+            getAfter(/databases/$(database)/documents/screenings/$(incoming().screeningId)).data.highRiskAge15To29 == incoming().highRiskFlag
+          )
+        );
+
+      allow update: if isValidId(notificationId) &&
+        isAdmin() &&
+        isValidNotification(incoming()) &&
+        incoming().screeningId == existing().screeningId &&
+        incoming().type == existing().type &&
+        incoming().source == existing().source &&
+        incoming().customerName == existing().customerName &&
+        incoming().clinicName == existing().clinicName &&
+        incoming().collectionMethod == existing().collectionMethod &&
+        incoming().highRiskFlag == existing().highRiskFlag &&
+        incoming().message == existing().message &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readBy']);
+
+      allow delete: if isValidId(notificationId) && isAdmin();
+    }
+
+    match /adminSettings/{settingId} {
+      allow get: if settingId == 'notifications' && isAdmin();
+      allow list: if false;
+      allow create, update: if settingId == 'notifications' &&
+        isAdmin() &&
+        isValidNotificationSettings(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().updatedBy == request.auth.token.email;
+      allow delete: if false;
     }
   }
 }

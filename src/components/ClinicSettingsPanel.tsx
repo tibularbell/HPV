@@ -1,5 +1,6 @@
 import type { User } from 'firebase/auth';
 import {
+  Bell,
   Check,
   Copy,
   DatabaseBackup,
@@ -10,12 +11,14 @@ import {
   Trash2,
   Upload,
   UserCheck,
+  Volume2,
 } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 import { useEffect, useRef, useState } from 'react';
 import {
   FIELD_LIMITS,
   type ClinicSettings,
+  type NotificationSettings,
   type ScreeningRecord,
   type StaffMember,
 } from '../types/screening';
@@ -24,6 +27,11 @@ import {
   parseAndValidateJsonBackup,
   type ParsedBackupPreview,
 } from '../utils/jsonBackup';
+import {
+  getBrowserNotificationPermission,
+  playNotificationChime,
+  type DeviceAlertPreferences,
+} from '../utils/teamAlertHelpers';
 
 export interface RestoreSummary {
   created: number;
@@ -36,9 +44,14 @@ interface ClinicSettingsPanelProps {
   currentUser: User | null;
   isAdmin: boolean;
   clinicSettings: ClinicSettings;
+  notificationSettings: NotificationSettings;
+  devicePrefs: DeviceAlertPreferences;
   records: ScreeningRecord[];
   staffMembers: StaffMember[];
   onSaveSettings: (next: ClinicSettings) => Promise<void>;
+  onSaveNotificationSettings: (next: NotificationSettings) => Promise<void>;
+  onToggleSound: () => void;
+  onToggleBrowserNotify: () => Promise<void>;
   onRestoreBackup: (
     preview: ParsedBackupPreview,
     options: { overwriteExisting: boolean; restoreSettings: boolean },
@@ -53,17 +66,25 @@ export function ClinicSettingsPanel({
   currentUser,
   isAdmin,
   clinicSettings,
+  notificationSettings,
+  devicePrefs,
   records,
   staffMembers,
   onSaveSettings,
+  onSaveNotificationSettings,
+  onToggleSound,
+  onToggleBrowserNotify,
   onRestoreBackup,
   onAddStaff,
   onRemoveStaff,
   onSignIn,
 }: ClinicSettingsPanelProps) {
   const [draft, setDraft] = useState<ClinicSettings>(clinicSettings);
+  const [notifDraft, setNotifDraft] = useState<NotificationSettings>(notificationSettings);
   const [savingSettings, setSavingSettings] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
+  const [savingNotifSettings, setSavingNotifSettings] = useState(false);
+  const [savedNotifNotice, setSavedNotifNotice] = useState(false);
   const [copiedUid, setCopiedUid] = useState(false);
 
   const [newStaffUid, setNewStaffUid] = useState('');
@@ -88,6 +109,10 @@ export function ClinicSettingsPanel({
     setDraft(clinicSettings);
   }, [clinicSettings]);
 
+  useEffect(() => {
+    setNotifDraft(notificationSettings);
+  }, [notificationSettings]);
+
   async function handleSaveSettings(e: React.FormEvent) {
     e.preventDefault();
     setSavingSettings(true);
@@ -98,6 +123,19 @@ export function ClinicSettingsPanel({
       setTimeout(() => setSavedNotice(false), 3000);
     } finally {
       setSavingSettings(false);
+    }
+  }
+
+  async function handleSaveNotifSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingNotifSettings(true);
+    setSavedNotifNotice(false);
+    try {
+      await onSaveNotificationSettings(notifDraft);
+      setSavedNotifNotice(true);
+      setTimeout(() => setSavedNotifNotice(false), 3000);
+    } finally {
+      setSavingNotifSettings(false);
     }
   }
 
@@ -336,6 +374,183 @@ export function ClinicSettingsPanel({
           >
             <Save className="w-4 h-4" />
             <span>{savingSettings ? 'กำลังบันทึก...' : 'บันทึกการตั้งค่า'}</span>
+          </button>
+        </div>
+      </form>
+
+      {/* Team Notification Settings */}
+      <form
+        onSubmit={handleSaveNotifSettings}
+        className="bg-white border border-slate-200 rounded-xl p-4 sm:p-6 space-y-5"
+      >
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex items-start gap-2.5">
+            <Bell className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                ตั้งค่าระบบแจ้งเตือนทีมงานอัตโนมัติ
+              </h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                แจ้งเตือนเจ้าหน้าที่แบบเรียลไทม์ทันทีเมื่อมีผู้รับบริการกรอกแบบฟอร์มเข้ามาใหม่
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => playNotificationChime()}
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-xs font-medium text-teal-800 bg-teal-50 border border-teal-200 rounded-lg hover:bg-teal-100 transition-colors whitespace-nowrap shrink-0"
+          >
+            <Volume2 className="w-3.5 h-3.5" />
+            <span>ทดสอบเสียงแจ้งเตือน</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="space-y-3 border border-slate-200 rounded-lg p-4 bg-slate-50/40">
+            <div className="text-xs font-semibold text-slate-800">เงื่อนไขการแจ้งเตือน (ทุกเครื่อง)</div>
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifDraft.notifyOnPublicSubmit}
+                onChange={(e) =>
+                  setNotifDraft({ ...notifDraft, notifyOnPublicSubmit: e.target.checked })
+                }
+                className="w-4 h-4 mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+              />
+              <span>
+                <span className="font-medium text-slate-900 block">ผู้รับบริการส่งแบบฟอร์มออนไลน์</span>
+                <span className="text-xs text-slate-500">แจ้งเตือนทันทีเมื่อมีลูกค้ากรอกแบบฟอร์มเข้ามาใหม่</span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifDraft.notifyOnStaffEntry}
+                onChange={(e) =>
+                  setNotifDraft({ ...notifDraft, notifyOnStaffEntry: e.target.checked })
+                }
+                className="w-4 h-4 mt-0.5 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+              />
+              <span>
+                <span className="font-medium text-slate-900 block">เจ้าหน้าที่บันทึกข้อมูลใหม่</span>
+                <span className="text-xs text-slate-500">ซิงก์แจ้งเตือนทีมเมื่อมีเคสใหม่จากเครื่องอื่น</span>
+              </span>
+            </label>
+
+            <label className="flex items-start gap-2.5 text-sm text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={notifDraft.highlightHighRisk}
+                onChange={(e) =>
+                  setNotifDraft({ ...notifDraft, highlightHighRisk: e.target.checked })
+                }
+                className="w-4 h-4 mt-0.5 rounded border-slate-300 text-amber-600 focus:ring-amber-500"
+              />
+              <span>
+                <span className="font-medium text-slate-900 block">เน้นเตือนกลุ่มเสี่ยงสูง (อายุ 15–29 ปี)</span>
+                <span className="text-xs text-slate-500">แสดงป้ายเตือนพิเศษในแถบแจ้งเตือนทีมงาน</span>
+              </span>
+            </label>
+          </div>
+
+          <div className="space-y-3 border border-slate-200 rounded-lg p-4 bg-slate-50/40">
+            <div className="text-xs font-semibold text-slate-800">การแจ้งเตือนบนอุปกรณ์นี้</div>
+            <label className="flex items-center justify-between gap-3 text-sm text-slate-800 cursor-pointer">
+              <div>
+                <div className="font-medium">เสียงเตือนเมื่อมีข้อมูลใหม่</div>
+                <div className="text-xs text-slate-500">เล่นเสียงสัญญาณสั้นๆ บนเครื่องนี้</div>
+              </div>
+              <input
+                type="checkbox"
+                checked={devicePrefs.soundEnabled}
+                onChange={onToggleSound}
+                className="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500"
+              />
+            </label>
+
+            <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200">
+              <div>
+                <div className="text-sm font-medium text-slate-800">แจ้งเตือนเด้งบนหน้าจอเบราว์เซอร์</div>
+                <div className="text-xs text-slate-500">
+                  {(() => {
+                    const perm = getBrowserNotificationPermission();
+                    if (perm === 'unsupported') return 'เบราว์เซอร์นี้ไม่รองรับการแจ้งเตือนพื้นหลัง';
+                    if (perm === 'denied') return 'ถูกปิดสิทธิ์ในตั้งค่าเบราว์เซอร์';
+                    if (devicePrefs.browserNotifyEnabled && perm === 'granted') {
+                      return 'เปิดใช้งานแล้ว (แจ้งเตือนแม้เปิดแท็บอื่น)';
+                    }
+                    return 'ปิดอยู่ (กดเปิดเพื่อรับแจ้งเตือนแบบป๊อปอัป)';
+                  })()}
+                </div>
+              </div>
+              {getBrowserNotificationPermission() !== 'unsupported' &&
+                getBrowserNotificationPermission() !== 'denied' && (
+                  <button
+                    type="button"
+                    onClick={onToggleBrowserNotify}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg whitespace-nowrap shrink-0 transition-colors ${
+                      devicePrefs.browserNotifyEnabled &&
+                      getBrowserNotificationPermission() === 'granted'
+                        ? 'bg-white border border-slate-300 text-slate-700 hover:bg-slate-100'
+                        : 'bg-teal-600 text-white hover:bg-teal-700'
+                    }`}
+                  >
+                    {devicePrefs.browserNotifyEnabled &&
+                    getBrowserNotificationPermission() === 'granted'
+                      ? 'ปิดแจ้งเตือน'
+                      : 'เปิดใช้งาน'}
+                  </button>
+                )}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              อีเมลทีมงานสำหรับส่งต่อสรุปแจ้งเตือน (คั่นด้วยจุลภาค ,)
+            </label>
+            <input
+              type="text"
+              maxLength={FIELD_LIMITS.teamNotifyEmails}
+              value={notifDraft.teamNotifyEmails}
+              onChange={(e) =>
+                setNotifDraft({ ...notifDraft, teamNotifyEmails: e.target.value })
+              }
+              placeholder="nurse1@clinic.go.th, doctor@clinic.go.th"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+            />
+          </div>
+          <div>
+            <label className="block text-xs font-medium text-slate-700 mb-1">
+              ชื่อกลุ่ม LINE / ช่องทางประสานงานทีม
+            </label>
+            <input
+              type="text"
+              maxLength={FIELD_LIMITS.lineContactNote}
+              value={notifDraft.lineContactNote}
+              onChange={(e) =>
+                setNotifDraft({ ...notifDraft, lineContactNote: e.target.value })
+              }
+              placeholder="เช่น กลุ่ม LINE คัดกรอง รพ.สต.บ้านรี"
+              className="w-full px-3 py-2 text-sm bg-white border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:ring-2 focus:ring-teal-500/20 focus:border-teal-600"
+            />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+          <div className="text-xs text-emerald-700 font-medium">
+            {savedNotifNotice ? 'บันทึกการตั้งค่าการแจ้งเตือนทีมงานแล้ว' : ''}
+          </div>
+          <button
+            type="submit"
+            disabled={savingNotifSettings}
+            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-teal-600 rounded-lg hover:bg-teal-700 disabled:opacity-60 transition-colors"
+          >
+            <Save className="w-4 h-4" />
+            <span>{savingNotifSettings ? 'กำลังบันทึก...' : 'บันทึกการแจ้งเตือน'}</span>
           </button>
         </div>
       </form>

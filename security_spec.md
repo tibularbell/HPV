@@ -27,3 +27,16 @@
 10. **Path ID Poisoning**: `create` at `/screenings/invalid$id..` -> `PERMISSION_DENIED`.
 11. **Unverified Email Admin Spoof**: User with `email_verified: false` attempting admin operations -> `PERMISSION_DENIED`.
 12. **Unauthorized Clinic Settings Tampering**: Non-admin user attempting to overwrite `/settings/clinic` QR URLs -> `PERMISSION_DENIED`.
+13. **Orphaned Notification Spam**: Unauthenticated user creating `/notifications/{id}` without atomically creating a matching `/screenings/{screeningId}` in the same batch -> `PERMISSION_DENIED`.
+14. **Notification PII Read Leak**: Unauthenticated or non-admin user attempting `get` or `list` on `/notifications` -> `PERMISSION_DENIED`.
+15. **Notification Immutability Tampering**: Admin updating `customerName` or `screeningId` on an existing notification instead of only `isRead` / `readBy` -> `PERMISSION_DENIED`.
+16. **Admin Notification Settings Leak**: Unauthenticated or non-admin user reading or writing `/adminSettings/notifications` -> `PERMISSION_DENIED`.
+
+## 3. Additional Data Invariants (Notifications)
+4. **Team Notifications (`/notifications/{notificationId}`)**:
+   - Strictly `isAdmin()` for `get`, `list`, `update`, and `delete`.
+   - `create` MUST pass `isValidNotification(incoming())`, enforce `isRead == false`, `readBy == ''`, `createdAt == request.time`, and atomically verify the referenced `/screenings/{screeningId}` exists after the batch via `existsAfter` / `getAfter` with matching `customerName`, `collectionMethod`, and `highRiskFlag` for non-admin/public submissions.
+   - `update` allows only `isRead` and `readBy` mutations while keeping all event metadata immutable.
+5. **Notification Settings (`/adminSettings/notifications`)**:
+   - Strictly `isAdmin()` for `get`, `create`, and `update` (zero public read, `list` denied, `delete` denied).
+   - `updatedAt == request.time` and `updatedBy == request.auth.token.email`.
